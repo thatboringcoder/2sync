@@ -1,0 +1,34 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Secrets & OAuth credentials (NEVER commit these!)
+credentials.json
+client_secret*.json
+token.json
+google-services.json
+*.keystore
+*.jks
+local.properties
+
+# Local runtime state
+*.db
+*.db-shm
+*.db-wal
+
+# Go / Linux build artifacts
+linux/bin/
+linux/2sync
+*.test
+*.out
+
+# Android / Gradle build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/

@@ -1,0 +1,12 @@
+[Unit]
+Description=2sync - Linux <-> Android Google Drive Sync Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/2sync
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

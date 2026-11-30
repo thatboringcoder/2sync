@@ -29,4 +29,15 @@ Two-way file and folder sync between **Linux** and **Android** using your own **
    go build -o 2sync ./cmd/2sync
    ./2sync
    ```
-3. Open `http://localhost:8384` in your browser, click **Sign in with Google**, and drop files into `~/2sync`!
+3. Open `http://localhost:8384` in your browser, upload `credentials.json`, click **Sign in with Google**, and click **+ Add Folder** to link any existing folder in-place!
+
+## Quick Start (Android)
+
+1. Follow **Step 5** of [docs/google-cloud-setup.md](docs/google-cloud-setup.md) to register your Android OAuth Client ID (`com.thatboringcoder.twosync` + your debug keystore's `SHA-1` fingerprint).
+2. Build and install the APK (or open `android/` in Android Studio):
+   ```bash
+   cd android
+   gradle assembleDebug
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+3. Open **2sync** on your phone → tap **Sign in with Google** → tap **+ Link Folder** to pick any folder on your phone and pair it with your Linux folder under `My Drive/2sync/`.

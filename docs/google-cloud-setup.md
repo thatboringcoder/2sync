@@ -41,9 +41,35 @@
    ```
    *(Or you can upload/paste it right in the 2sync Web UI at `http://localhost:8384`!)*
 
-## Step 5: Create Credentials for Android *(for Phase 4)*
+## Step 5: Create Credentials for Android
 
-When we get to the Android app, we'll add one more OAuth Client ID in the same project:
-1. **Create Credentials → OAuth client ID → Android**.
-2. Package name: `com.thatboringcoder.twosync`
-3. SHA-1 certificate fingerprint: we'll get this from your debug/release keystore with `keytool` (we'll walk through the exact command when we reach Android!).
+Android OAuth doesn't even need a `credentials.json` file! Instead, Google verifies your app automatically by matching its **Package Name** and **SHA-1 certificate fingerprint** in your Google Cloud project.
+
+### 1. Get your Debug Keystore SHA-1 Fingerprint
+
+On the computer where you build the Android APK (or right inside Android Studio), run:
+
+```bash
+keytool -list -v \
+  -keystore ~/.android/debug.keystore \
+  -alias androiddebugkey \
+  -storepass android \
+  -keypass android | grep SHA1
+```
+
+*(If `~/.android/debug.keystore` doesn't exist yet, building the Android app once with `gradle assembleDebug` or in Android Studio automatically generates it.)*
+
+Copy the `SHA1:` value (it looks like `AA:BB:CC:11:22:...`).
+
+### 2. Add the Android OAuth Client ID in Google Cloud Console
+
+1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) (in the **same `2sync` project** you used for Linux).
+2. Click **+ Create Credentials → OAuth client ID**.
+3. Application type: **Android**.
+4. Name: `2sync-android`.
+5. **Package name**:
+   ```text
+   com.thatboringcoder.twosync
+   ```
+6. **SHA-1 certificate fingerprint**: paste the `SHA1` value from step 1.
+7. Click **Create** (you don't need to download any JSON file — Google Play Services matches the package name + SHA-1 automatically when you tap **Sign in with Google** inside the app!).

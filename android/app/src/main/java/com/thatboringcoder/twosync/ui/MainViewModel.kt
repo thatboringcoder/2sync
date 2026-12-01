@@ -13,6 +13,8 @@ import com.thatboringcoder.twosync.data.FolderConfig
 import com.thatboringcoder.twosync.data.SqliteSyncStore
 import com.thatboringcoder.twosync.data.SyncEvent
 import com.thatboringcoder.twosync.drive.GoogleDriveHttpClient
+import com.thatboringcoder.twosync.sync.BrowsedItem
+import com.thatboringcoder.twosync.sync.FolderBrowser
 import com.thatboringcoder.twosync.sync.SafFileSystem
 import com.thatboringcoder.twosync.sync.SyncEngine
 import com.thatboringcoder.twosync.updater.OtaUpdater
@@ -48,6 +50,20 @@ data class OtaUiState(
     val needsInstallPermission: Boolean = false
 )
 
+data class BrowserUiState(
+    val folder: FolderConfig? = null,
+    val currentSubPath: String = "",
+    val items: List<BrowsedItem> = emptyList(),
+    val loading: Boolean = false,
+    val error: String? = null,
+    val editingFile: BrowsedItem? = null,
+    val editorText: String = "",
+    val editorDirty: Boolean = false,
+    val saving: Boolean = false,
+    val feedbackMessage: String? = null,
+    val externalOpenPendingSync: Boolean = false
+)
+
 data class MainUiState(
     val deviceName: String = "android",
     val accountEmail: String? = null,
@@ -60,7 +76,8 @@ data class MainUiState(
     val recentEvents: List<SyncEvent> = emptyList(),
     val remoteFolders: List<String> = emptyList(),
     val statusBanner: String? = null,
-    val ota: OtaUiState = OtaUiState()
+    val ota: OtaUiState = OtaUiState(),
+    val browser: BrowserUiState = BrowserUiState()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -173,6 +190,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeFolder(folderId: String) {
         configRepo.removeFolder(folderId)
         store.deleteFolder(folderId)
+        if (_uiState.value.browser.folder?.id == folderId) {
+            closeFolderBrowser()
+        }
         refreshState()
     }
 
@@ -196,6 +216,313 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setUseDynamicColor(enabled: Boolean) {
         configRepo.useDynamicColor = enabled
         refreshState()
+    }
+
+    // --- In-App Folder Browser & File Editor ---
+
+    fun openFolderBrowser(folder: FolderConfig) {
+        _uiState.update {
+            it.copy(
+                browser = BrowserUiState(
+                    folder = folder,
+                    currentSubPath = "",
+                    loading = true
+                )
+            )
+        }
+        loadBrowserDirectory(folder, "")
+    }
+
+    fun closeFolderBrowser() {
+        _uiState.update { it.copy(browser = BrowserUiState()) }
+    }
+
+    fun navigateIntoSubfolder(subRelPath: String) {
+        val folder = _uiState.value.browser.folder ?: return
+        _uiState.update {
+            it.copy(
+                browser = it.browser.copy(
+                    currentSubPath = subRelPath,
+                    loading = true,
+                    error = null,
+                    feedbackMessage = null
+                )
+            )
+        }
+        loadBrowserDirectory(folder, subRelPath)
+    }
+
+    fun navigateUpInBrowser() {
+        val cur = _uiState.value.browser
+        if (cur.editingFile != null) {
+            closeEditor()
+            return
+        }
+        if (cur.currentSubPath.isBlank()) {
+            closeFolderBrowser()
+            return
+        }
+        val parent = cur.currentSubPath.substringBeforeLast('/', "")
+        navigateIntoSubfolder(parent)
+    }
+
+    fun refreshBrowser() {
+        val b = _uiState.value.browser
+        val folder = b.folder ?: return
+        loadBrowserDirectory(folder, b.currentSubPath)
+    }
+
+    private fun loadBrowserDirectory(folder: FolderConfig, subRelPath: String) {
+        viewModelScope.launch {
+            try {
+                val items = withContext(Dispatchers.IO) {
+                    FolderBrowser.listDirectory(appContext, Uri.parse(folder.localUri), subRelPath)
+                }
+                _uiState.update {
+                    if (it.browser.folder?.id != folder.id) it
+                    else it.copy(
+                        browser = it.browser.copy(
+                            currentSubPath = subRelPath,
+                            items = items,
+                            loading = false,
+                            error = null
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            loading = false,
+                            error = e.message ?: "Could not open folder"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun openBrowsedItem(item: BrowsedItem) {
+        if (item.isDir) {
+            navigateIntoSubfolder(item.relPath)
+            return
+        }
+        if (item.isEditableText) {
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(browser = it.browser.copy(loading = true, error = null, feedbackMessage = null))
+                }
+                try {
+                    val content = withContext(Dispatchers.IO) {
+                        FolderBrowser.readTextFile(appContext, Uri.parse(item.uriString))
+                    }
+                    _uiState.update {
+                        it.copy(
+                            browser = it.browser.copy(
+                                loading = false,
+                                editingFile = item,
+                                editorText = content,
+                                editorDirty = false
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    _uiState.update {
+                        it.copy(
+                            browser = it.browser.copy(
+                                loading = false,
+                                error = "Cannot open file: ${e.message}"
+                            )
+                        )
+                    }
+                }
+            }
+        } else {
+            openExternallyAndTrack(item)
+        }
+    }
+
+    fun openEditingFileExternally() {
+        val item = _uiState.value.browser.editingFile ?: return
+        openExternallyAndTrack(item)
+    }
+
+    private fun openExternallyAndTrack(item: BrowsedItem) {
+        val opened = FolderBrowser.openExternal(appContext, Uri.parse(item.uriString), item.mimeType)
+        if (opened) {
+            _uiState.update {
+                it.copy(
+                    browser = it.browser.copy(
+                        externalOpenPendingSync = true,
+                        feedbackMessage = "Opened externally — will auto-sync when you return"
+                    )
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    browser = it.browser.copy(
+                        error = "No app installed on your phone can open ${item.name}"
+                    )
+                )
+            }
+        }
+    }
+
+    fun updateEditorText(newText: String) {
+        _uiState.update {
+            it.copy(
+                browser = it.browser.copy(
+                    editorText = newText,
+                    editorDirty = true,
+                    feedbackMessage = null
+                )
+            )
+        }
+    }
+
+    fun saveEditorAndSync() {
+        val b = _uiState.value.browser
+        val folder = b.folder ?: return
+        val file = b.editingFile ?: return
+        val text = b.editorText
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(browser = it.browser.copy(saving = true, error = null)) }
+            try {
+                withContext(Dispatchers.IO) {
+                    FolderBrowser.writeTextFile(appContext, Uri.parse(file.uriString), text)
+                }
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            saving = false,
+                            editorDirty = false,
+                            feedbackMessage = "Saved! Syncing to Google Drive…"
+                        )
+                    )
+                }
+                loadBrowserDirectory(folder, b.currentSubPath)
+                if (_uiState.value.isSignedIn && folder.enabled) {
+                    syncSingleFolder(folder.id)
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            saving = false,
+                            error = "Save failed: ${e.message}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeEditor() {
+        _uiState.update {
+            it.copy(
+                browser = it.browser.copy(
+                    editingFile = null,
+                    editorText = "",
+                    editorDirty = false,
+                    saving = false,
+                    feedbackMessage = null
+                )
+            )
+        }
+    }
+
+    fun createNewFile(rawName: String) {
+        val b = _uiState.value.browser
+        val folder = b.folder ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(browser = it.browser.copy(loading = true, error = null)) }
+            try {
+                val created = withContext(Dispatchers.IO) {
+                    FolderBrowser.createTextFile(
+                        context = appContext,
+                        rootTreeUri = Uri.parse(folder.localUri),
+                        subRelPath = b.currentSubPath,
+                        rawName = rawName
+                    )
+                }
+                loadBrowserDirectory(folder, b.currentSubPath)
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            loading = false,
+                            editingFile = created,
+                            editorText = "",
+                            editorDirty = false,
+                            feedbackMessage = "Created ${created.name}"
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            loading = false,
+                            error = e.message ?: "Could not create file"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteBrowsedFile(item: BrowsedItem) {
+        val b = _uiState.value.browser
+        val folder = b.folder ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    FolderBrowser.deleteItem(appContext, Uri.parse(item.uriString))
+                }
+                if (b.editingFile?.uriString == item.uriString) {
+                    closeEditor()
+                }
+                loadBrowserDirectory(folder, b.currentSubPath)
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            feedbackMessage = "Deleted ${item.name} — syncing to Drive Trash…"
+                        )
+                    )
+                }
+                if (_uiState.value.isSignedIn && folder.enabled) {
+                    syncSingleFolder(folder.id)
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(browser = it.browser.copy(error = "Delete failed: ${e.message}"))
+                }
+            }
+        }
+    }
+
+    /**
+     * Called when the Activity resumes: if the user just edited a file in an external app,
+     * reload the folder and automatically sync changes to Google Drive.
+     */
+    fun onAppResumed() {
+        val b = _uiState.value.browser
+        val folder = b.folder
+        if (b.externalOpenPendingSync && folder != null) {
+            _uiState.update {
+                it.copy(
+                    browser = it.browser.copy(
+                        externalOpenPendingSync = false,
+                        feedbackMessage = "Checking for edits & syncing…"
+                    )
+                )
+            }
+            loadBrowserDirectory(folder, b.currentSubPath)
+            if (_uiState.value.isSignedIn && folder.enabled) {
+                syncSingleFolder(folder.id)
+            }
+        }
     }
 
     // --- OTA Updates ---
@@ -245,7 +572,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadAndInstallUpdate() {
         val ota = _uiState.value.ota
-        // If already downloaded, launch installer immediately
         val cached = ota.downloadedApk
         if (cached != null && cached.exists()) {
             triggerApkInstaller(cached)
@@ -378,6 +704,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.update { it.copy(isSyncingAll = false) }
             refreshState()
+
+            // If user is currently browsing a synced folder, refresh its file list too
+            val b = _uiState.value.browser
+            if (b.folder != null && (onlyFolderId == null || b.folder.id == onlyFolderId)) {
+                loadBrowserDirectory(b.folder, b.currentSubPath)
+                _uiState.update {
+                    it.copy(
+                        browser = it.browser.copy(
+                            feedbackMessage = "Synced with Google Drive"
+                        )
+                    )
+                }
+            }
         }
     }
 

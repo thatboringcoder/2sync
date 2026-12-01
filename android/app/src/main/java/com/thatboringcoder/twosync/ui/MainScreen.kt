@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
@@ -148,6 +149,27 @@ fun MainScreen(
     }
 
     val hasOtaUpdate = state.ota.availableRelease != null
+
+    // Full-screen in-app File Explorer & Editor when a folder is opened
+    val activeBrowserFolder = state.browser.folder
+    if (activeBrowserFolder != null) {
+        val isFolderSyncing = state.isSyncingAll ||
+            state.folders.any { it.config.id == activeBrowserFolder.id && it.syncing }
+        FolderBrowserScreen(
+            browser = state.browser,
+            isFolderSyncing = isFolderSyncing,
+            onNavigateUp = { viewModel.navigateUpInBrowser() },
+            onOpenItem = { viewModel.openBrowsedItem(it) },
+            onOpenExternally = { viewModel.openEditingFileExternally() },
+            onUpdateText = { viewModel.updateEditorText(it) },
+            onSaveAndSync = { viewModel.saveEditorAndSync() },
+            onCloseEditor = { viewModel.closeEditor() },
+            onCreateFile = { viewModel.createNewFile(it) },
+            onDeleteItem = { viewModel.deleteBrowsedFile(it) },
+            onSyncFolder = { viewModel.syncSingleFolder(activeBrowserFolder.id) }
+        )
+        return
+    }
 
     Box(
         modifier = Modifier
@@ -259,6 +281,7 @@ fun MainScreen(
                             onSignIn = onLaunchGoogleSignIn,
                             onSyncAll = { viewModel.syncAllNow() },
                             onPickFolder = { folderPickerLauncher.launch(null) },
+                            onOpenFolder = { viewModel.openFolderBrowser(it.config) },
                             onSyncFolder = { viewModel.syncSingleFolder(it) },
                             onToggleFolder = { id, enabled -> viewModel.toggleFolder(id, enabled) },
                             onRequestUnlink = { folderToUnlink = it },
@@ -542,6 +565,7 @@ private fun SyncTabContent(
     onSignIn: () -> Unit,
     onSyncAll: () -> Unit,
     onPickFolder: () -> Unit,
+    onOpenFolder: (FolderUiItem) -> Unit,
     onSyncFolder: (String) -> Unit,
     onToggleFolder: (String, Boolean) -> Unit,
     onRequestUnlink: (FolderUiItem) -> Unit,
@@ -669,6 +693,7 @@ private fun SyncTabContent(
                 FolderCard(
                     item = item,
                     accentIndex = idx,
+                    onOpen = { onOpenFolder(item) },
                     onSync = { onSyncFolder(item.config.id) },
                     onToggle = { onToggleFolder(item.config.id, !item.config.enabled) },
                     onRemove = { onRequestUnlink(item) }
@@ -971,6 +996,7 @@ private fun EmptyFoldersCard(onPickFolder: () -> Unit) {
 private fun FolderCard(
     item: FolderUiItem,
     accentIndex: Int,
+    onOpen: () -> Unit,
     onSync: () -> Unit,
     onToggle: () -> Unit,
     onRemove: () -> Unit
@@ -982,7 +1008,9 @@ private fun FolderCard(
         color = ObsidianSurface,
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, if (item.syncing) folderAccent.copy(alpha = 0.45f) else ObsidianBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpen() }
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -1103,23 +1131,43 @@ private fun FolderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = onSync,
-                    enabled = item.config.enabled && !item.syncing,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Sync,
-                        contentDescription = null,
-                        tint = if (item.config.enabled) folderAccent else SubtleText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Sync Now",
-                        color = if (item.config.enabled) folderAccent else SubtleText,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onOpen,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Open Files",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onSync,
+                        enabled = item.config.enabled && !item.syncing,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Sync,
+                            contentDescription = null,
+                            tint = if (item.config.enabled) folderAccent else SubtleText,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "Sync",
+                            color = if (item.config.enabled) folderAccent else SubtleText,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {

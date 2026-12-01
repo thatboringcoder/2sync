@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.thatboringcoder.twosync.BuildConfig
 import com.thatboringcoder.twosync.auth.DriveAuthHelper
 import com.thatboringcoder.twosync.data.ConfigRepository
 import com.thatboringcoder.twosync.data.FolderConfig
@@ -14,6 +15,9 @@ import com.thatboringcoder.twosync.data.SyncEvent
 import com.thatboringcoder.twosync.drive.GoogleDriveHttpClient
 import com.thatboringcoder.twosync.sync.SafFileSystem
 import com.thatboringcoder.twosync.sync.SyncEngine
+import com.thatboringcoder.twosync.updater.OtaUpdater
+import com.thatboringcoder.twosync.updater.ReleaseInfo
+import com.thatboringcoder.twosync.updater.UpdateCheckResult
 import com.thatboringcoder.twosync.worker.SyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.File
 
 data class FolderUiItem(
     val config: FolderConfig,
@@ -31,22 +36,38 @@ data class FolderUiItem(
     val lastError: String? = null
 )
 
+data class OtaUiState(
+    val currentVersion: String = BuildConfig.VERSION_NAME,
+    val checking: Boolean = false,
+    val availableRelease: ReleaseInfo? = null,
+    val bannerDismissed: Boolean = false,
+    val downloading: Boolean = false,
+    val downloadProgress: Float = 0f,
+    val downloadedApk: File? = null,
+    val statusMessage: String? = null,
+    val needsInstallPermission: Boolean = false
+)
+
 data class MainUiState(
     val deviceName: String = "android",
     val accountEmail: String? = null,
     val isSignedIn: Boolean = false,
     val isSyncingAll: Boolean = false,
     val wifiOnly: Boolean = false,
+    val syncIntervalMinutes: Int = 15,
+    val useDynamicColor: Boolean = false,
     val folders: List<FolderUiItem> = emptyList(),
     val recentEvents: List<SyncEvent> = emptyList(),
     val remoteFolders: List<String> = emptyList(),
-    val statusBanner: String? = null
+    val statusBanner: String? = null,
+    val ota: OtaUiState = OtaUiState()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val configRepo = ConfigRepository(appContext)
     private val store = SqliteSyncStore(appContext)
+    private val otaUpdater = OtaUpdater()
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -58,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             configRepo.backgroundSyncMinutes,
             configRepo.wifiOnly
         )
+        checkForUpdates(silent = true)
     }
 
     fun refreshState() {
@@ -65,19 +87,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (account?.email != null) {
             configRepo.accountEmail = account.email
         }
+        val prevFolders = _uiState.value.folders.associateBy { it.config.id }
         val folders = configRepo.getFolders().map { f ->
+            val prev = prevFolders[f.id]
             FolderUiItem(
                 config = f,
-                fileCount = store.countEntries(f.id)
+                fileCount = store.countEntries(f.id),
+                syncing = prev?.syncing ?: false,
+                lastError = prev?.lastError
             )
         }
-        val events = store.listEvents(40)
+        val events = store.listEvents(60)
         _uiState.update {
             it.copy(
                 deviceName = configRepo.deviceName,
                 accountEmail = account?.email ?: configRepo.accountEmail,
                 isSignedIn = account != null,
                 wifiOnly = configRepo.wifiOnly,
+                syncIntervalMinutes = configRepo.backgroundSyncMinutes,
+                useDynamicColor = configRepo.useDynamicColor,
                 folders = folders,
                 recentEvents = events
             )
@@ -154,6 +182,148 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshState()
     }
 
+    fun setSyncInterval(minutes: Int) {
+        configRepo.backgroundSyncMinutes = minutes
+        SyncWorker.schedulePeriodic(appContext, minutes, configRepo.wifiOnly)
+        refreshState()
+    }
+
+    fun setDeviceName(name: String) {
+        configRepo.deviceName = name
+        refreshState()
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        configRepo.useDynamicColor = enabled
+        refreshState()
+    }
+
+    // --- OTA Updates ---
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_uiState.value.ota.checking || _uiState.value.ota.downloading) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    ota = it.ota.copy(
+                        checking = true,
+                        statusMessage = if (silent) it.ota.statusMessage else "Checking GitHub Releases…"
+                    )
+                )
+            }
+
+            val result = withContext(Dispatchers.IO) {
+                otaUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
+            }
+
+            _uiState.update { state ->
+                val newOta = when (result) {
+                    is UpdateCheckResult.Available -> state.ota.copy(
+                        checking = false,
+                        availableRelease = result.release,
+                        bannerDismissed = false,
+                        statusMessage = "New version v${result.release.versionName} is ready!"
+                    )
+                    is UpdateCheckResult.UpToDate -> state.ota.copy(
+                        checking = false,
+                        availableRelease = null,
+                        statusMessage = if (silent) null else "You're up to date (v${result.currentVersion})"
+                    )
+                    is UpdateCheckResult.Error -> state.ota.copy(
+                        checking = false,
+                        statusMessage = if (silent) null else "Update check failed: ${result.message}"
+                    )
+                }
+                state.copy(ota = newOta)
+            }
+        }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(ota = it.ota.copy(bannerDismissed = true)) }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val ota = _uiState.value.ota
+        // If already downloaded, launch installer immediately
+        val cached = ota.downloadedApk
+        if (cached != null && cached.exists()) {
+            triggerApkInstaller(cached)
+            return
+        }
+
+        val release = ota.availableRelease ?: return
+        if (ota.downloading) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    ota = it.ota.copy(
+                        downloading = true,
+                        downloadProgress = 0f,
+                        needsInstallPermission = false,
+                        statusMessage = "Downloading v${release.versionName}…"
+                    )
+                )
+            }
+
+            try {
+                val apkFile = withContext(Dispatchers.IO) {
+                    otaUpdater.downloadApk(appContext, release) { progress ->
+                        _uiState.update { st ->
+                            st.copy(ota = st.ota.copy(downloadProgress = progress))
+                        }
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        ota = it.ota.copy(
+                            downloading = false,
+                            downloadProgress = 1f,
+                            downloadedApk = apkFile,
+                            statusMessage = "Downloaded! Launching installer…"
+                        )
+                    )
+                }
+                triggerApkInstaller(apkFile)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        ota = it.ota.copy(
+                            downloading = false,
+                            statusMessage = "Download failed: ${e.message}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun triggerApkInstaller(apkFile: File) {
+        val launched = otaUpdater.launchInstall(appContext, apkFile)
+        if (!launched) {
+            _uiState.update {
+                it.copy(
+                    ota = it.ota.copy(
+                        needsInstallPermission = true,
+                        statusMessage = "Allow \"Install unknown apps\" for 2sync, then tap Install Update again."
+                    )
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    ota = it.ota.copy(
+                        needsInstallPermission = false,
+                        statusMessage = "Installer opened."
+                    )
+                )
+            }
+        }
+    }
+
+    // --- Sync ---
+
     fun syncAllNow() {
         syncInternal(onlyFolderId = null)
     }
@@ -199,11 +369,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val res = engine.syncFolder(folder, fs) { resolvedId ->
                             configRepo.updateFolder(folder.copy(driveFolderId = resolvedId))
                         }
-                        if (res.errors.isNotEmpty()) {
-                            setFolderError(folder.id, res.errors.first())
-                        }
+                        setFolderDone(folder.id, res.errors.firstOrNull())
                     } catch (e: Exception) {
-                        setFolderError(folder.id, e.message ?: "Sync failed")
+                        setFolderDone(folder.id, e.message ?: "Sync failed")
                     }
                 }
             }
@@ -213,7 +381,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun setFolderError(folderId: String, errorMsg: String) {
+    private fun setFolderDone(folderId: String, errorMsg: String?) {
         _uiState.update { state ->
             state.copy(
                 folders = state.folders.map { item ->

@@ -28,6 +28,10 @@ class ConfigRepository(context: Context) {
         get() = prefs.getBoolean("wifi_only", false)
         set(value) = prefs.edit().putBoolean("wifi_only", value).apply()
 
+    var useDynamicColor: Boolean
+        get() = prefs.getBoolean("use_dynamic_color", false)
+        set(value) = prefs.edit().putBoolean("use_dynamic_color", value).apply()
+
     fun getFolders(): List<FolderConfig> {
         val raw = prefs.getString("folders_json", "[]") ?: "[]"
         val arr = JSONArray(raw)

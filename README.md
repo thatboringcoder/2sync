@@ -37,7 +37,16 @@ Two-way file and folder sync between **Linux** and **Android** using your own **
 2. Build and install the APK (or open `android/` in Android Studio):
    ```bash
    cd android
-   gradle assembleDebug
+   ./gradlew assembleDebug
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 3. Open **2sync** on your phone → tap **Sign in with Google** → tap **+ Link Folder** to pick any folder on your phone and pair it with your Linux folder under `My Drive/2sync/`.
+
+## OTA Self-Updates (Android)
+
+The Android app automatically checks **GitHub Releases** on `thatboringcoder/2sync` for newer versions and lets you download & install updates in one tap (**Settings → App Updates (OTA)**):
+
+1. Bump `versionCode` and `versionName` (e.g. `1.2.0`) in `android/app/build.gradle.kts`.
+2. Build the APK on the **same machine / keystore** (`./gradlew assembleDebug`) so your SHA-1 OAuth and in-place Android upgrades stay valid.
+3. Publish a GitHub Release tagged `v1.2.0` (e.g. via `gh release create v1.2.0 android/app/build/outputs/apk/debug/app-debug.apk --title "2sync v1.2.0" --notes "Changelog..."`).
+4. Open **2sync** on your phone — an **Update Available** banner appears automatically!

@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.thatboringcoder.twosync.auth.DriveAuthHelper
 import com.thatboringcoder.twosync.ui.MainScreen
@@ -25,7 +27,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            TwoSyncTheme {
+            val state by viewModel.uiState.collectAsState()
+            TwoSyncTheme(useDynamicColor = state.useDynamicColor) {
                 val signInLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartActivityForResult()
                 ) { result ->

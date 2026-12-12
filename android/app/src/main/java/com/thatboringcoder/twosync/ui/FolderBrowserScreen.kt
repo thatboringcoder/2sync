@@ -79,6 +79,7 @@ import java.util.Locale
 fun FolderBrowserScreen(
     browser: BrowserUiState,
     isFolderSyncing: Boolean,
+    canSync: Boolean,
     onNavigateUp: () -> Unit,
     onOpenItem: (BrowsedItem) -> Unit,
     onOpenExternally: () -> Unit,
@@ -111,6 +112,7 @@ fun FolderBrowserScreen(
             dirty = browser.editorDirty,
             saving = browser.saving,
             syncing = isFolderSyncing,
+            canSync = canSync,
             feedback = browser.feedbackMessage,
             error = browser.error,
             onBack = handleBack,
@@ -122,6 +124,7 @@ fun FolderBrowserScreen(
         DirectoryListScreen(
             browser = browser,
             isFolderSyncing = isFolderSyncing,
+            canSync = canSync,
             onBack = handleBack,
             onOpenItem = onOpenItem,
             onRequestNewFile = { showNewFileDialog = true },
@@ -259,6 +262,7 @@ fun FolderBrowserScreen(
 private fun DirectoryListScreen(
     browser: BrowserUiState,
     isFolderSyncing: Boolean,
+    canSync: Boolean,
     onBack: () -> Unit,
     onOpenItem: (BrowsedItem) -> Unit,
     onRequestNewFile: () -> Unit,
@@ -321,11 +325,11 @@ private fun DirectoryListScreen(
                 IconButton(onClick = onRequestNewFile) {
                     Icon(Icons.Rounded.NoteAdd, contentDescription = "New File", tint = Tangerine)
                 }
-                IconButton(onClick = onSyncFolder, enabled = !isFolderSyncing) {
+                IconButton(onClick = onSyncFolder, enabled = canSync && !isFolderSyncing) {
                     Icon(
                         Icons.Rounded.Sync,
                         contentDescription = "Sync folder",
-                        tint = if (isFolderSyncing) Tangerine else EmeraldOk
+                        tint = if (canSync) Tangerine else SubtleText
                     )
                 }
             }
@@ -452,9 +456,7 @@ private fun BrowsedItemRow(
                 modifier = Modifier.weight(1f)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        ,
+                    modifier = Modifier.size(36.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
@@ -508,6 +510,7 @@ private fun FileEditorScreen(
     dirty: Boolean,
     saving: Boolean,
     syncing: Boolean,
+    canSync: Boolean,
     feedback: String?,
     error: String?,
     onBack: () -> Unit,
@@ -558,7 +561,8 @@ private fun FileEditorScreen(
                             syncing -> "Syncing to Drive…"
                             dirty -> "Unsaved changes"
                             !feedback.isNullOrBlank() -> feedback
-                            else -> "Up to date"
+                            !canSync -> "Local only"
+                            else -> "No unsaved changes"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
@@ -584,7 +588,7 @@ private fun FileEditorScreen(
                 }
                 Button(
                     onClick = onSaveAndSync,
-                    enabled = !saving && (dirty || !syncing),
+                    enabled = !saving && !syncing && (dirty || canSync),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -601,7 +605,7 @@ private fun FileEditorScreen(
                     } else {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Save & Sync", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(if (canSync) "Save & sync" else "Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }

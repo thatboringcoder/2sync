@@ -20,7 +20,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,10 +141,10 @@ fun MainScreen(
     // Full-screen in-app File Explorer & Editor when a folder is opened
     val activeBrowserFolder = state.browser.folder
     if (activeBrowserFolder != null) {
-        val isFolderSyncing = state.isSyncingAll ||
-            state.folders.any { it.config.id == activeBrowserFolder.id && it.syncing }
+        val isFolderSyncing = state.folders.any { it.config.id == activeBrowserFolder.id && it.syncing }
         FolderBrowserScreen(
             browser = state.browser,
+            canSync = state.isSignedIn && activeBrowserFolder.enabled,
             isFolderSyncing = isFolderSyncing,
             onNavigateUp = { viewModel.navigateUpInBrowser() },
             onOpenItem = { viewModel.openBrowsedItem(it) },
@@ -173,7 +172,6 @@ fun MainScreen(
                     NavigationBar(
                         containerColor = Color.Transparent,
                         tonalElevation = 0.dp
-
                     ) {
                         NavTab.entries.forEachIndexed { idx, tab ->
                             val selected = selectedTab == idx
@@ -688,9 +686,16 @@ private fun ActivityTabContent(events: List<SyncEvent>) {
                 }
             }
         } else {
-            items(filtered, key = { it.id }) { ev ->
-                EventRowCard(ev)
-                HorizontalDivider(color = Rule)
+            val date = SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault())
+            filtered.groupBy { date.format(Date(it.createdAt * 1000L)) }.forEach { (day, changes) ->
+                item(key = day) {
+                    Text(day, color = MutedText, fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 14.dp))
+                }
+                items(changes, key = { it.id }) { ev ->
+                    EventRow(ev)
+                    HorizontalDivider(color = Rule)
+                }
             }
         }
 
@@ -699,7 +704,7 @@ private fun ActivityTabContent(events: List<SyncEvent>) {
 }
 
 @Composable
-private fun EventRowCard(ev: SyncEvent) {
+private fun EventRow(ev: SyncEvent) {
     val (accent, icon) = when (ev.action) {
         "upload" -> Tangerine to Icons.Rounded.CloudUpload
         "download" -> EmeraldOk to Icons.Rounded.CloudDownload
@@ -707,7 +712,7 @@ private fun EventRowCard(ev: SyncEvent) {
         else -> CoralErr to Icons.Rounded.DeleteOutline
     }
     val timeStr = remember(ev.createdAt) {
-        SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()).format(Date(ev.createdAt * 1000L))
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ev.createdAt * 1000L))
     }
 
     Surface(
@@ -726,20 +731,7 @@ private fun EventRowCard(ev: SyncEvent) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                Icon(icon, null, Modifier.size(22.dp), tint = accent)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = ev.relPath,
@@ -984,6 +976,7 @@ private fun OtaUpdateCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {

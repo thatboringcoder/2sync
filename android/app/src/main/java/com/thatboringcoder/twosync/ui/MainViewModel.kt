@@ -398,7 +398,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         browser = it.browser.copy(
                             saving = false,
                             editorDirty = false,
-                            feedbackMessage = "Saved! Syncing to Google Drive…"
+                            feedbackMessage = "Saved on this device"
                         )
                     )
                 }
@@ -712,7 +712,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         browser = it.browser.copy(
-                            feedbackMessage = "Synced with Google Drive"
+                            feedbackMessage = if (it.folders.any { f -> f.config.id == b.folder.id && f.lastError != null })
+                                "Sync failed. Check the folder for details."
+                            else "Synced with Google Drive"
                         )
                     )
                 }

@@ -23,6 +23,10 @@ For development, run `go test ./...` then `go run ./cmd/2sync serve` from `linux
 
 ## Quick Start (Android)
 
+![2sync adaptive and themed launcher icons](docs/android-icon.svg)
+
+Open **Folders** to browse linked files. Tap the menu beside a folder to sync, pause, resume or unlink it. **Activity** groups transfers by date. **Settings** contains your account, network preferences and app updates.
+
 1. Follow **Step 5** of [docs/google-cloud-setup.md](docs/google-cloud-setup.md) to register your Android OAuth Client ID (`com.thatboringcoder.twosync` + your debug keystore's `SHA-1` fingerprint).
 2. Build and install the APK (or open `android/` in Android Studio):
    ```bash
@@ -30,7 +34,7 @@ For development, run `go test ./...` then `go run ./cmd/2sync serve` from `linux
    ./gradlew assembleDebug
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
-3. Open **2sync** on your phone → tap **Sign in with Google** → tap **+ Link Folder** to pick any folder on your phone and pair it with your Linux folder under `My Drive/2sync/`.
+3. Open **2sync** on your phone → tap **Sign in with Google** → tap **Link folder** to pick any folder on your phone and pair it with your Linux folder under `My Drive/2sync/`.
 
 ## OTA Self-Updates (Android)
 

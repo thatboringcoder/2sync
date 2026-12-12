@@ -3,6 +3,8 @@ package com.thatboringcoder.twosync.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,6 +277,7 @@ private fun DirectoryListScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(CanvasBg)
+            .arrive(browser.currentSubPath)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -430,6 +433,7 @@ private fun BrowsedItemRow(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val touch = remember { MutableInteractionSource() }
     val (icon, tint) = iconForItem(item)
     val dateStr = remember(item.lastModifiedMs) {
         if (item.lastModifiedMs > 0L) {
@@ -441,7 +445,8 @@ private fun BrowsedItemRow(
         color = CanvasBg,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .pressFeedback(touch)
+            .clickable(interactionSource = touch, indication = LocalIndication.current, onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -524,6 +529,7 @@ private fun FileEditorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(CanvasBg)
+            .arrive(file.uriString)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()

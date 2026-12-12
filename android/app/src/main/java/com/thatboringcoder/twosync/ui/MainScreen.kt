@@ -1,6 +1,5 @@
 package com.thatboringcoder.twosync.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.MoreVert
@@ -12,11 +11,21 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -43,7 +52,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -94,7 +102,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -138,6 +145,7 @@ fun MainScreen(
 
     val hasOtaUpdate = state.ota.availableRelease != null
 
+    val tabs = rememberSaveableStateHolder()
     // Full-screen in-app File Explorer & Editor when a folder is opened
     val activeBrowserFolder = state.browser.folder
     if (activeBrowserFolder != null) {
@@ -175,6 +183,14 @@ fun MainScreen(
                     ) {
                         NavTab.entries.forEachIndexed { idx, tab ->
                             val selected = selectedTab == idx
+                            val pop = animateFloatAsState(
+                                if (selected) 1f else 0f, spring(.54f, 480f), label = "Tab lift"
+                            )
+                            val lift = Modifier.graphicsLayer {
+                                translationY = -2.dp.toPx() * pop.value
+                                scaleX = 1 + .10f * pop.value
+                                scaleY = scaleX
+                            }
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { selectedTab = idx },
@@ -185,10 +201,10 @@ fun MainScreen(
                                                 Badge(containerColor = Tangerine)
                                             }
                                         ) {
-                                            Icon(tab.icon, contentDescription = tab.label)
+                                            Icon(tab.icon, contentDescription = null, modifier = lift)
                                         }
                                     } else {
-                                        Icon(tab.icon, contentDescription = tab.label)
+                                        Icon(tab.icon, contentDescription = null, modifier = lift)
                                     }
                                 },
                                 label = {
@@ -232,40 +248,47 @@ fun MainScreen(
                     }
                 }
 
-                Crossfade(
+                AnimatedContent(
                     targetState = NavTab.entries[selectedTab],
-                    label = "tabCrossfade",
+                    label = "Navigate tabs",
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (slideInHorizontally(tween(245)) { direction * it / 9 } + fadeIn(tween(180)))
+                            .togetherWith(slideOutHorizontally(tween(155)) { -direction * it / 12 } + fadeOut(tween(110)))
+                    },
                     modifier = Modifier.weight(1f)
                 ) { tab ->
-                    when (tab) {
-                        NavTab.SYNC -> SyncTabContent(
-                            state = state,
-                            onSignIn = onLaunchGoogleSignIn,
-                            onSyncAll = { viewModel.syncAllNow() },
-                            onPickFolder = { folderPickerLauncher.launch(null) },
-                            onOpenFolder = { viewModel.openFolderBrowser(it.config) },
-                            onSyncFolder = { viewModel.syncSingleFolder(it) },
-                            onToggleFolder = { id, enabled -> viewModel.toggleFolder(id, enabled) },
-                            onRequestUnlink = { folderToUnlink = it },
-                            onOpenOta = { selectedTab = NavTab.SETTINGS.ordinal },
-                            onDismissOtaBanner = { viewModel.dismissUpdateBanner() }
-                        )
+                    tabs.SaveableStateProvider(tab.name) {
+                        when (tab) {
+                            NavTab.SYNC -> SyncTabContent(
+                                state = state,
+                                onSignIn = onLaunchGoogleSignIn,
+                                onSyncAll = { viewModel.syncAllNow() },
+                                onPickFolder = { folderPickerLauncher.launch(null) },
+                                onOpenFolder = { viewModel.openFolderBrowser(it.config) },
+                                onSyncFolder = { viewModel.syncSingleFolder(it) },
+                                onToggleFolder = { id, enabled -> viewModel.toggleFolder(id, enabled) },
+                                onRequestUnlink = { folderToUnlink = it },
+                                onOpenOta = { selectedTab = NavTab.SETTINGS.ordinal },
+                                onDismissOtaBanner = { viewModel.dismissUpdateBanner() }
+                            )
 
-                        NavTab.ACTIVITY -> ActivityTabContent(
-                            events = state.recentEvents
-                        )
+                            NavTab.ACTIVITY -> ActivityTabContent(
+                                events = state.recentEvents
+                            )
 
-                        NavTab.SETTINGS -> SettingsTabContent(
-                            state = state,
-                            onSignIn = onLaunchGoogleSignIn,
-                            onSignOut = { viewModel.signOut() },
-                            onOpenRename = { showRenameDialog = true },
-                            onSetWifiOnly = { viewModel.setWifiOnly(it) },
-                            onSetInterval = { viewModel.setSyncInterval(it) },
-                            onSetDynamicColor = { viewModel.setUseDynamicColor(it) },
-                            onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
-                            onInstallUpdate = { viewModel.downloadAndInstallUpdate() }
-                        )
+                            NavTab.SETTINGS -> SettingsTabContent(
+                                state = state,
+                                onSignIn = onLaunchGoogleSignIn,
+                                onSignOut = { viewModel.signOut() },
+                                onOpenRename = { showRenameDialog = true },
+                                onSetWifiOnly = { viewModel.setWifiOnly(it) },
+                                onSetInterval = { viewModel.setSyncInterval(it) },
+                                onSetDynamicColor = { viewModel.setUseDynamicColor(it) },
+                                onCheckUpdates = { viewModel.checkForUpdates(silent = false) },
+                                onInstallUpdate = { viewModel.downloadAndInstallUpdate() }
+                            )
+                        }
                     }
                 }
             }
@@ -468,10 +491,26 @@ private fun SyncTabContent(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                     .background(Panel).padding(20.dp)
             ) {
-                TransferRoute(syncing, if (problem) CoralErr else accent)
-                Spacer(Modifier.height(14.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TransferRoute(
+                        when {
+                            signedOut || empty -> RouteState.Setup
+                            problem -> RouteState.Failed
+                            syncing -> RouteState.InFlight
+                            active.isEmpty() -> RouteState.Paused
+                            else -> RouteState.Idle
+                        }, accent
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                    AnimatedContent(
+                        targetState = title, modifier = Modifier.weight(1f), label = "Sync status",
+                        transitionSpec = {
+                            (slideInVertically(tween(215)) { it / 2 } + fadeIn(tween(180)))
+                                .togetherWith(slideOutVertically(tween(145)) { -it / 2 } + fadeOut(tween(110)))
+                        }
+                    ) { label -> Text(label, style = MaterialTheme.typography.headlineMedium) }
                     if (!signedOut && active.isNotEmpty()) {
                         IconButton(onClick = onSyncAll, enabled = !syncing) {
                             Icon(Icons.Rounded.Sync, "Sync all folders", tint = accent)
@@ -521,39 +560,6 @@ private fun SyncTabContent(
     }
 }
 
-// Two lanes run in opposite directions. Only animate while files are moving.
-@Composable
-private fun TransferRoute(syncing: Boolean, accent: Color) {
-    val phase = if (syncing) {
-        val loop = rememberInfiniteTransition(label = "transfer")
-        loop.animateFloat(
-            0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "packet"
-        )
-    } else null
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Smartphone, "Phone", tint = Paper)
-        Canvas(Modifier.weight(1f).height(40.dp).padding(horizontal = 12.dp)) {
-            val mid = size.height / 2
-            val gap = 5.dp.toPx()
-            val pen = 2.dp.toPx()
-            val inset = 4.dp.toPx()
-            val span = size.width - 2 * inset
-            if (span <= 0) return@Canvas
-            for (direction in listOf(1, -1)) {
-                val y = mid - direction * gap
-                val start = if (direction == 1) inset else size.width - inset
-                val tip = Offset(start + direction * span, y)
-                val color = if (direction == 1) accent else Paper
-                drawLine(color.copy(alpha = .45f), Offset(start, y), tip, pen, StrokeCap.Round)
-                drawLine(color, tip, Offset(tip.x - direction * gap, y - direction * gap), pen, StrokeCap.Round)
-                val position = phase?.value ?: .32f
-                drawCircle(color, 3.5.dp.toPx(), Offset(start + direction * position * span, y))
-            }
-        }
-        Icon(Icons.Rounded.CloudSync, "Google Drive", tint = Paper)
-    }
-}
-
 @Composable
 private fun FolderLine(
     folder: FolderUiItem, canSync: Boolean, onOpen: () -> Unit,
@@ -563,18 +569,24 @@ private fun FolderLine(
     val config = folder.config
     val busy = config.enabled && folder.syncing
     val error = folder.lastError?.takeIf { config.enabled && it.isNotBlank() }
-    val tint = when {
+    val touch = remember { MutableInteractionSource() }
+    val tilt = animateFloatAsState(
+        if (config.enabled) 0f else -12f, spring(.54f, 460f), label = "Folder at rest"
+    )
+    val tint by animateColorAsState(when {
         !config.enabled -> SubtleText
         error != null -> CoralErr
         else -> MaterialTheme.colorScheme.primary
-    }
+    }, label = "Folder color")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).clickable(onClick = onOpen).padding(vertical = 18.dp),
+            Modifier.weight(1f).pressFeedback(touch)
+                .clickable(interactionSource = touch, indication = LocalIndication.current, onClick = onOpen)
+                .padding(vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = tint, strokeWidth = 2.dp)
-            else Icon(Icons.Rounded.Folder, null, Modifier.size(28.dp), tint = tint)
+            else Icon(Icons.Rounded.Folder, null, Modifier.size(28.dp).graphicsLayer { rotationZ = tilt.value }, tint = tint)
             Column {
                 Text(config.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val count = if (folder.fileCount == 1) "1 file" else "${folder.fileCount} files"
@@ -610,7 +622,7 @@ private fun FolderLine(
 
 @Composable
 private fun ActivityTabContent(events: List<SyncEvent>) {
-    var filter by remember { mutableStateOf("all") }
+    var filter by rememberSaveable { mutableStateOf("all") }
 
     val filtered = remember(events, filter) {
         when (filter) {

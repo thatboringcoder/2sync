@@ -71,12 +71,14 @@ jobs:
           fi
           unset KEYSTORE
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          actual=$(keytool -exportcert -alias twosync -keystore "$key" -storepass:env PASS | sha256sum | cut -d' ' -f1)
+          if [[ -n "$EXPECTED" && "$EXPECTED" != "$actual" ]]; then
+            echo "Signing certificate does not match registered fingerprint"
+            exit 1
+          fi
           "$signer" sign --ks "$key" --ks-key-alias twosync --ks-pass env:PASS --out 2sync.apk app-release-unsigned.apk
           unset PASS
-          "$signer" verify --print-certs 2sync.apk > cert.txt
-          actual=$(awk '/Signer #1 certificate SHA-256 digest:/{print $NF}' cert.txt)
-          [[ ${#actual} == 64 ]]
-          if [[ -n "$EXPECTED" ]]; then [[ "$EXPECTED" == "$actual" ]]; fi
+          "$signer" verify --print-certs 2sync.apk
       - name: Publish new Android versions
         if: vars.ANDROID_SIGNER_SHA256 != ''
         env:

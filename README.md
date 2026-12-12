@@ -27,20 +27,17 @@ For development, run `go test ./...` then `go run ./cmd/2sync serve` from `linux
 
 Open **Folders** to browse linked files. Tap the menu beside a folder to sync, pause, resume or unlink it. **Activity** groups transfers by date. **Settings** contains your account, network preferences and app updates.
 
-1. Follow **Step 5** of [docs/google-cloud-setup.md](docs/google-cloud-setup.md) to register your Android OAuth Client ID (`com.thatboringcoder.twosync` + your debug keystore's `SHA-1` fingerprint).
-2. Build and install the APK (or open `android/` in Android Studio):
-   ```bash
-   cd android
-   ./gradlew assembleDebug
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
-3. Open **2sync** on your phone → tap **Sign in with Google** → tap **Link folder** to pick any folder on your phone and pair it with your Linux folder under `My Drive/2sync/`.
+Download **2sync.apk** from [Android releases](https://github.com/thatboringcoder/2sync/releases) starting with v1.3.0. Allow Android to install the APK and sign in using the same Google account as on Linux. Pair each phone folder with its existing Drive folder. Verify one folder first.
 
-## OTA Self-Updates (Android)
+**Migrating from 1.2.0 or earlier** — the old signing key was lost. Finish pending syncs, back up local files separately and record folder pairings and settings. Wait for the new release before uninstalling. After uninstalling, install the new APK and grant folder access again. Uninstalling clears app data. Future releases signed with the same new key can update in place.
 
-The Android app automatically checks **GitHub Releases** on `thatboringcoder/2sync` for newer versions and lets you download & install updates in one tap (**Settings → App Updates (OTA)**):
+## Android release setup for the maintainer
 
-1. Bump `versionCode` and `versionName` (e.g. `1.2.0`) in `android/app/build.gradle.kts`.
-2. Build the APK on the **same machine / keystore** (`./gradlew assembleDebug`) so your SHA-1 OAuth and in-place Android upgrades stay valid.
-3. Publish a GitHub Release tagged `v1.2.0` (e.g. via `gh release create v1.2.0 android/app/build/outputs/apk/debug/app-debug.apk --title "2sync v1.2.0" --notes "Changelog..."`).
-4. Open **2sync** on your phone — an **Update Available** banner appears automatically!
+On CachyOS, install a JDK and GitHub CLI if needed with `sudo pacman -S --needed jdk17-openjdk github-cli`. From a current checkout run `bash android/setup-signing.sh`. You can also download the script separately and run it with Bash.
+
+1. Save the password in a password manager. Back up `~/.local/share/2sync-signing/2sync.p12` on separate storage. Restore this file before rerunning on a new laptop.
+2. Register the printed SHA-1 with [Google Cloud](docs/google-cloud-setup.md#step-5-create-credentials-for-android). Leave the desktop credentials alone.
+3. Confirm the prompt to store the encrypted keystore and its password in separate GitHub Actions secrets, register the SHA-256 certificate fingerprint and start a public release. Only allow trusted maintainers to change workflows or push to main. A workflow with access to both secrets can use the signing key.
+4. For later releases increase both versionCode and versionName in android/app/build.gradle.kts on main. The Android release workflow builds, signs, verifies and publishes new versions. Without a registered fingerprint it only tests signing with a disposable key. Existing versions are left untouched. Android still prompts before installing an update.
+
+Debug builds use a different certificate. Keep them on a separate test device or emulator.

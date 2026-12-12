@@ -32,3 +32,5 @@ android/build/
 android/app/build/
 android/captures/
 android/.cxx/
+
+*.p12

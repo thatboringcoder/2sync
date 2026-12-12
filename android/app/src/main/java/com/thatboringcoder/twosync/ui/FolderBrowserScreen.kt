@@ -2,7 +2,6 @@ package com.thatboringcoder.twosync.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +61,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -137,7 +135,7 @@ fun FolderBrowserScreen(
         var draftName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewFileDialog = false },
-            containerColor = ObsidianSurfaceHigh,
+            containerColor = Raised,
             shape = RoundedCornerShape(24.dp),
             title = { Text("New Note or File") },
             text = {
@@ -184,7 +182,7 @@ fun FolderBrowserScreen(
     if (del != null) {
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
-            containerColor = ObsidianSurfaceHigh,
+            containerColor = Raised,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Delete \"${del.name}\"?") },
             text = {
@@ -221,7 +219,7 @@ fun FolderBrowserScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            containerColor = ObsidianSurfaceHigh,
+            containerColor = Raised,
             shape = RoundedCornerShape(24.dp),
             title = { Text("Unsaved changes") },
             text = {
@@ -272,7 +270,7 @@ private fun DirectoryListScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(CanvasBg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -292,7 +290,7 @@ private fun DirectoryListScreen(
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White
+                        tint = Paper
                     )
                 }
                 Column(modifier = Modifier.padding(start = 4.dp)) {
@@ -300,7 +298,7 @@ private fun DirectoryListScreen(
                         text = folder.name,
                         style = MaterialTheme.typography.titleLarge,
                         fontSize = 18.sp,
-                        color = Color.White,
+                        color = Paper,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -321,13 +319,13 @@ private fun DirectoryListScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onRequestNewFile) {
-                    Icon(Icons.Rounded.NoteAdd, contentDescription = "New File", tint = GeminiBlue)
+                    Icon(Icons.Rounded.NoteAdd, contentDescription = "New File", tint = Tangerine)
                 }
                 IconButton(onClick = onSyncFolder, enabled = !isFolderSyncing) {
                     Icon(
                         Icons.Rounded.Sync,
                         contentDescription = "Sync folder",
-                        tint = if (isFolderSyncing) GeminiViolet else EmeraldOk
+                        tint = if (isFolderSyncing) Tangerine else EmeraldOk
                     )
                 }
             }
@@ -338,12 +336,12 @@ private fun DirectoryListScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp),
-                color = if (isFolderSyncing) GeminiViolet else GeminiBlue,
-                trackColor = ObsidianSurface
+                color = Tangerine,
+                trackColor = Panel
             )
         }
 
-        HorizontalDivider(color = ObsidianBorderSubtle)
+        HorizontalDivider(color = Rule)
 
         if (!browser.error.isNullOrBlank()) {
             Surface(
@@ -394,9 +392,9 @@ private fun DirectoryListScreen(
                         tint = SubtleText,
                         modifier = Modifier.size(44.dp)
                     )
-                    Text("This folder is empty", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text("This folder is empty", style = MaterialTheme.typography.titleMedium, color = Paper)
                     Text(
-                        "Tap the + note icon above to create a synced file right here, or sync files from your Linux PC.",
+                        "Create a file here or sync with your computer.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText
                     )
@@ -406,7 +404,7 @@ private fun DirectoryListScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 items(browser.items, key = { it.uriString }) { item ->
                     BrowsedItemRow(
@@ -414,6 +412,7 @@ private fun DirectoryListScreen(
                         onClick = { onOpenItem(item) },
                         onDelete = { onRequestDelete(item) }
                     )
+                    HorizontalDivider(color = Rule)
                 }
                 item { Spacer(Modifier.height(24.dp)) }
             }
@@ -435,9 +434,7 @@ private fun BrowsedItemRow(
     }
 
     Surface(
-        color = ObsidianSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, ObsidianBorderSubtle),
+        color = CanvasBg,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -445,7 +442,7 @@ private fun BrowsedItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -457,8 +454,7 @@ private fun BrowsedItemRow(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tint.copy(alpha = 0.14f)),
+                        ,
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
@@ -469,7 +465,7 @@ private fun BrowsedItemRow(
                         text = item.name,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = Paper,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -524,7 +520,7 @@ private fun FileEditorScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(CanvasBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -545,14 +541,14 @@ private fun FileEditorScreen(
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White
+                        tint = Paper
                     )
                 }
                 Column(modifier = Modifier.padding(start = 2.dp)) {
                     Text(
                         text = file.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = Paper,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -567,7 +563,7 @@ private fun FileEditorScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = when {
                             dirty -> AmberWarn
-                            syncing -> GeminiViolet
+                            syncing -> Tangerine
                             else -> EmeraldOk
                         }
                     )
@@ -592,15 +588,15 @@ private fun FileEditorScreen(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (dirty) GeminiBlue else ObsidianSurfaceHigh,
-                        contentColor = if (dirty) Color(0xFF06152D) else GeminiBlue
+                        containerColor = if (dirty) Tangerine else Raised,
+                        contentColor = if (dirty) CanvasBg else Tangerine
                     )
                 ) {
                     if (saving) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = Color(0xFF06152D)
+                            color = CanvasBg
                         )
                     } else {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -616,12 +612,12 @@ private fun FileEditorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp),
-                color = GeminiViolet,
-                trackColor = ObsidianSurface
+                color = Tangerine,
+                trackColor = Panel
             )
         }
 
-        HorizontalDivider(color = ObsidianBorderSubtle)
+        HorizontalDivider(color = Rule)
 
         if (!error.isNullOrBlank()) {
             Surface(
@@ -664,22 +660,22 @@ private fun FileEditorScreen(
                 value = text,
                 onValueChange = onTextChange,
                 textStyle = TextStyle(
-                    color = Color(0xFFEDF1FA),
+                    color = Paper,
                     fontSize = if (isCode) 13.5.sp else 15.5.sp,
                     lineHeight = if (isCode) 21.sp else 24.sp,
                     fontFamily = if (isCode) FontFamily.Monospace else FontFamily.Default
                 ),
-                cursorBrush = SolidColor(GeminiBlue),
+                cursorBrush = SolidColor(Tangerine),
                 modifier = Modifier.fillMaxSize()
             )
         }
 
         // Subtle Footer Bar
-        HorizontalDivider(color = ObsidianBorderSubtle)
+        HorizontalDivider(color = Rule)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(ObsidianSurface)
+                .background(Panel)
                 .padding(horizontal = 18.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -699,16 +695,16 @@ private fun FileEditorScreen(
 }
 
 private fun iconForItem(item: BrowsedItem): Pair<ImageVector, Color> {
-    if (item.isDir) return Icons.Rounded.Folder to GeminiBlue
+    if (item.isDir) return Icons.Rounded.Folder to Tangerine
     val ext = item.name.substringAfterLast('.', "").lowercase()
     return when {
-        ext in setOf("md", "markdown", "txt", "org", "log") -> Icons.Rounded.Description to GeminiCyan
+        ext in setOf("md", "markdown", "txt", "org", "log") -> Icons.Rounded.Description to Paper
         ext in setOf("json", "yaml", "yml", "kt", "go", "py", "js", "ts", "sh", "xml", "html", "css", "toml") ->
-            Icons.Rounded.Code to GeminiViolet
+            Icons.Rounded.Code to Tangerine
         ext == "pdf" -> Icons.Rounded.PictureAsPdf to CoralErr
         ext in setOf("png", "jpg", "jpeg", "webp", "gif", "heic") -> Icons.Rounded.Image to EmeraldOk
         ext in setOf("mp4", "mkv", "webm", "mov") -> Icons.Rounded.VideoFile to AmberWarn
-        ext in setOf("mp3", "wav", "ogg", "flac", "m4a") -> Icons.Rounded.AudioFile to GeminiRose
+        ext in setOf("mp3", "wav", "ogg", "flac", "m4a") -> Icons.Rounded.AudioFile to CoralErr
         else -> Icons.Rounded.InsertDriveFile to MutedText
     }
 }

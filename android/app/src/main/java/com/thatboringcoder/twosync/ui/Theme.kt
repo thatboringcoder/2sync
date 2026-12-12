@@ -6,64 +6,42 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Gemini / ChatGPT-inspired OLED Obsidian palette
-val ObsidianBg = Color(0xFF07090F)
-val ObsidianSurface = Color(0xFF101420)
-val ObsidianSurfaceHigh = Color(0xFF171C2C)
-val ObsidianSurfacePressed = Color(0xFF1F263B)
-val ObsidianBorder = Color(0xFF232B42)
-val ObsidianBorderSubtle = Color(0xFF1B2235)
-
-val GeminiBlue = Color(0xFF7EA8FF)
-val GeminiViolet = Color(0xFFC084FC)
-val GeminiCyan = Color(0xFF38BDF8)
-val GeminiRose = Color(0xFFFB7185)
-val EmeraldOk = Color(0xFF34D399)
-val AmberWarn = Color(0xFFFBBF24)
-val CoralErr = Color(0xFFF87171)
-val MutedText = Color(0xFF8F99B2)
-val SubtleText = Color(0xFF636D87)
-
-val AuroraGradient = Brush.linearGradient(
-    colors = listOf(
-        Color(0xFF38BDF8),
-        Color(0xFF7EA8FF),
-        Color(0xFFC084FC)
-    )
-)
-
-val AuroraBorderGradient = Brush.linearGradient(
-    colors = listOf(
-        Color(0xFF38BDF8).copy(alpha = 0.45f),
-        Color(0xFF7EA8FF).copy(alpha = 0.35f),
-        Color(0xFFC084FC).copy(alpha = 0.45f)
-    )
-)
+// Warm graphite surfaces and a single orange accent.
+val CanvasBg = Color(0xFF151514)
+val Panel = Color(0xFF201F1D)
+val Raised = Color(0xFF2B2A27)
+val Rule = Color(0xFF393834)
+val Paper = Color(0xFFFFF6E7)
+val Tangerine = Color(0xFFFF9369)
+val EmeraldOk = Color(0xFFA8D9AB)
+val AmberWarn = Color(0xFFF2C679)
+val CoralErr = Color(0xFFFF998E)
+val MutedText = Color(0xFFBDB9B1)
+val SubtleText = Color(0xFFA8A399)
 
 private val TwoSyncDarkScheme = darkColorScheme(
-    primary = GeminiBlue,
-    onPrimary = Color(0xFF06152D),
-    primaryContainer = Color(0xFF1B2B4B),
-    onPrimaryContainer = Color(0xFFD8E6FF),
-    secondary = GeminiViolet,
-    onSecondary = Color(0xFF240C3B),
-    secondaryContainer = Color(0xFF311F48),
-    onSecondaryContainer = Color(0xFFF2DEFF),
-    tertiary = GeminiCyan,
-    background = ObsidianBg,
-    onBackground = Color(0xFFF1F4FC),
-    surface = ObsidianSurface,
-    onSurface = Color(0xFFF1F4FC),
-    surfaceVariant = ObsidianSurfaceHigh,
+    primary = Tangerine,
+    onPrimary = CanvasBg,
+    primaryContainer = Color(0xFF64331F),
+    onPrimaryContainer = Paper,
+    secondary = Tangerine,
+    onSecondary = CanvasBg,
+    secondaryContainer = Color(0xFF533122),
+    onSecondaryContainer = Paper,
+    background = CanvasBg,
+    onBackground = Paper,
+    surface = Panel,
+    onSurface = Paper,
+    surfaceVariant = Raised,
     onSurfaceVariant = MutedText,
-    outline = ObsidianBorder,
+    surfaceContainer = Raised,
+    outline = SubtleText,
     error = CoralErr
 )
 
@@ -108,9 +86,9 @@ fun TwoSyncTheme(
     val context = LocalContext.current
     val scheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         dynamicDarkColorScheme(context).copy(
-            background = ObsidianBg,
-            surface = ObsidianSurface,
-            surfaceVariant = ObsidianSurfaceHigh
+            background = CanvasBg,
+            surface = Panel,
+            surfaceVariant = Raised
         )
     } else {
         TwoSyncDarkScheme

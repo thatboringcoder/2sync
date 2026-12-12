@@ -110,7 +110,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             FolderUiItem(
                 config = f,
                 fileCount = store.countEntries(f.id),
-                syncing = prev?.syncing ?: false,
+                syncing = f.enabled && prev?.syncing == true,
                 lastError = prev?.lastError
             )
         }
@@ -669,7 +669,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isSyncingAll = onlyFolderId == null,
                     statusBanner = null,
                     folders = state.folders.map { item ->
-                        if (onlyFolderId == null || item.config.id == onlyFolderId) {
+                        if (item.config.enabled && (onlyFolderId == null || item.config.id == onlyFolderId)) {
                             item.copy(syncing = true, lastError = null)
                         } else item
                     }

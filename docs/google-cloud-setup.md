@@ -39,7 +39,7 @@
    ```text
    ~/.config/2sync/credentials.json
    ```
-   *(Or you can upload/paste it right in the 2sync Web UI at `http://localhost:8384`!)*
+   *(Or you can choose the file directly in the 2sync dashboard!)*
 
 ## Step 5: Create Credentials for Android
 

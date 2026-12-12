@@ -1,428 +1,188 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2sync — Linux ↔ Android Google Drive Sync</title>
-  <style>
-    :root {
-      --bg: #0f1117;
-      --card: #181b23;
-      --border: #272c3a;
-      --text: #e6e9f2;
-      --muted: #8b93a7;
-      --accent: #4f8cff;
-      --accent-hover: #3b76e8;
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 24px;
-      max-width: 960px;
-      margin: 0 auto;
-    }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; }
-    .pill {
-      font-size: 0.78rem;
-      padding: 3px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .pill.ok { color: var(--green); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
-    .pill.warn { color: var(--amber); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 20px;
-      margin-bottom: 18px;
-    }
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-    h2 { font-size: 1.05rem; font-weight: 600; }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    button, .btn {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
-      font-weight: 500;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    button:hover, .btn:hover { background: var(--accent-hover); }
-    button.secondary {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    button.secondary:hover { background: rgba(255,255,255,0.05); }
-    button.danger {
-      background: transparent;
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: var(--red);
-    }
-    button.danger:hover { background: rgba(248, 113, 113, 0.1); }
-    .folder-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      padding: 14px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      margin-bottom: 10px;
-      background: rgba(255,255,255,0.015);
-    }
-    .folder-meta { min-width: 0; }
-    .folder-title { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-    .folder-path { font-family: monospace; font-size: 0.82rem; color: var(--muted); word-break: break-all; }
-    .folder-actions { display: flex; gap: 8px; flex-shrink: 0; }
-    .event-list { max-height: 260px; overflow-y: auto; }
-    .event-row {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 0;
-      border-bottom: 1px solid var(--border);
-      font-size: 0.85rem;
-    }
-    .event-row:last-child { border-bottom: none; }
-    .badge {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-weight: 600;
-    }
-    .badge.upload { background: rgba(79,140,255,0.18); color: #8ab4ff; }
-    .badge.download { background: rgba(52,211,153,0.18); color: var(--green); }
-    .badge.conflict { background: rgba(251,191,36,0.2); color: var(--amber); }
-    .badge.trash_remote, .badge.delete_local { background: rgba(248,113,113,0.18); color: var(--red); }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(0,0,0,0.65);
-      display: none; align-items: center; justify-content: center;
-      padding: 20px; z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      width: 100%; max-width: 540px;
-      padding: 20px;
-    }
-    .dir-list {
-      max-height: 260px; overflow-y: auto;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin: 12px 0;
-    }
-    .dir-row {
-      padding: 9px 12px;
-      cursor: pointer;
-      border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 8px;
-      font-size: 0.9rem;
-    }
-    .dir-row:hover { background: rgba(79,140,255,0.12); }
-    .dir-row:last-child { border-bottom: none; }
-    input[type="text"], textarea {
-      width: 100%;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 12px;
-      font-size: 0.9rem;
-      margin-top: 6px;
-    }
-    .error-msg { color: var(--red); font-size: 0.85rem; margin-top: 8px; }
-  </style>
-</head>
-<body>
-  <header>
-    <div class="brand">
-      <h1>2sync</h1>
-      <span id="devicePill" class="pill">linux</span>
-      <span id="authPill" class="pill warn">Not connected</span>
-    </div>
-    <div style="display:flex; gap:8px;">
-      <button id="syncAllBtn" class="secondary" onclick="triggerSync('')">Sync Now</button>
-      <button onclick="openBrowser()">+ Add Folder</button>
-    </div>
-  </header>
-
-  <!-- Step 1: Credentials upload if missing -->
-  <div id="credsCard" class="card" style="display:none;">
-    <div class="card-header">
-      <h2>Step 1: Connect Google Drive OAuth</h2>
-    </div>
-    <p class="muted" style="margin-bottom:12px;">
-      Upload or paste your <code>credentials.json</code> from Google Cloud Console (see <code>docs/google-cloud-setup.md</code>).
-      2sync syncs your folders <strong>directly in-place</strong> — no duplicate copies on disk.
-    </p>
-    <input type="file" id="credsFile" accept=".json" onchange="uploadCredsFile(event)" style="margin-bottom:10px;" />
-    <textarea id="credsText" rows="4" placeholder='Or paste credentials.json contents here...'></textarea>
-    <div id="credsErr" class="error-msg"></div>
-    <div style="margin-top:12px;">
-      <button onclick="saveCredsText()">Save credentials.json</button>
-    </div>
-  </div>
-
-  <!-- Step 2: Sign in with Google -->
-  <div id="signinCard" class="card" style="display:none;">
-    <div class="card-header">
-      <h2>Sign in with Google</h2>
-    </div>
-    <p class="muted" style="margin-bottom:14px;">
-      Your <code>credentials.json</code> is ready. Click below to authorize 2sync with your Google Drive.
-    </p>
-    <a class="btn" href="/api/auth/start">Sign in with Google</a>
-  </div>
-
-  <!-- Synced Folders -->
-  <div class="card">
-    <div class="card-header">
-      <div>
-        <h2>Synced Folders</h2>
-        <p class="muted">Folders are synced directly in-place with <code>My Drive/2sync/</code> — zero duplicate disk usage.</p>
-      </div>
-    </div>
-    <div id="foldersList"></div>
-  </div>
-
-  <!-- Recent Activity -->
-  <div class="card">
-    <div class="card-header">
-      <h2>Recent Activity</h2>
-    </div>
-    <div id="eventsList" class="event-list">
-      <p class="muted">No sync activity yet.</p>
-    </div>
-  </div>
-
-  <!-- Visual Folder Picker Modal -->
-  <div id="browseModal" class="modal-backdrop">
-    <div class="modal">
-      <div class="card-header">
-        <h2>Pick an Existing Folder to Sync</h2>
-        <button class="secondary" onclick="closeBrowser()">Close</button>
-      </div>
-      <p class="muted">Files stay right where they are — 2sync just tracks this folder and syncs it with Google Drive.</p>
-      <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
-        <button class="secondary" onclick="browseDir(currentParent)">↑ Up</button>
-        <span id="currentPath" class="folder-path"></span>
-      </div>
-      <div id="dirList" class="dir-list"></div>
-      <label class="muted">Display name (optional)</label>
-      <input type="text" id="folderNameInput" placeholder="e.g. Notes, Photos, Documents" />
-      <div id="addFolderErr" class="error-msg"></div>
-      <div style="margin-top:14px; display:flex; justify-content:flex-end; gap:8px;">
-        <button class="secondary" onclick="closeBrowser()">Cancel</button>
-        <button onclick="confirmAddFolder()">Sync This Folder</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    let currentBrowsePath = '';
-    let currentParent = '';
-
-    async function refresh() {
-      try {
-        const res = await fetch('/api/status');
-        const data = await res.json();
-
-        document.getElementById('devicePill').textContent = data.device_name || 'linux';
-        const authPill = document.getElementById('authPill');
-        if (data.authenticated) {
-          authPill.textContent = data.syncing ? 'Syncing…' : 'Connected to Drive';
-          authPill.className = 'pill ok';
-        } else {
-          authPill.textContent = 'Not connected';
-          authPill.className = 'pill warn';
-        }
-
-        document.getElementById('credsCard').style.display = data.has_credentials ? 'none' : 'block';
-        document.getElementById('signinCard').style.display = (data.has_credentials && !data.authenticated) ? 'block' : 'none';
-
-        const fList = document.getElementById('foldersList');
-        if (!data.folders || data.folders.length === 0) {
-          fList.innerHTML = '<p class="muted">No folders added yet. Click <strong>+ Add Folder</strong> to pick any folder on your computer.</p>';
-        } else {
-          fList.innerHTML = data.folders.map(f => {
-            const last = f.last_sync_at ? new Date(f.last_sync_at * 1000).toLocaleTimeString() : 'Never';
-            const statusText = !f.enabled ? 'Paused' : (f.syncing ? 'Syncing…' : `${f.file_count} files · Last sync ${last}`);
-            const errHtml = f.last_error ? `<div class="error-msg">${escapeHtml(f.last_error)}</div>` : '';
-            return `
-              <div class="folder-item">
-                <div class="folder-meta">
-                  <div class="folder-title">
-                    <span>${escapeHtml(f.name)}</span>
-                    <span class="pill ${f.enabled ? 'ok' : ''}">${escapeHtml(statusText)}</span>
-                  </div>
-                  <div class="folder-path">${escapeHtml(f.local_path)} ↔ Drive: 2sync/${escapeHtml(f.drive_folder_name)}</div>
-                  ${errHtml}
-                </div>
-                <div class="folder-actions">
-                  <button class="secondary" onclick="triggerSync('${escapeHtml(f.id)}')">Sync</button>
-                  <button class="secondary" onclick="toggleFolder('${escapeHtml(f.id)}', ${!f.enabled})">${f.enabled ? 'Pause' : 'Resume'}</button>
-                  <button class="danger" onclick="removeFolder('${escapeHtml(f.id)}')">Unlink</button>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-
-        const eList = document.getElementById('eventsList');
-        if (!data.recent_events || data.recent_events.length === 0) {
-          eList.innerHTML = '<p class="muted">No sync activity yet.</p>';
-        } else {
-          eList.innerHTML = data.recent_events.map(ev => {
-            const t = new Date(ev.created_at * 1000).toLocaleTimeString();
-            return `
-              <div class="event-row">
-                <div>
-                  <span class="badge ${escapeHtml(ev.action)}">${escapeHtml(ev.action)}</span>
-                  <strong style="margin-left:6px;">${escapeHtml(ev.rel_path)}</strong>
-                  <span class="muted" style="margin-left:6px;">${escapeHtml(ev.detail)}</span>
-                </div>
-                <span class="muted">${t}</span>
-              </div>
-            `;
-          }).join('');
-        }
-      } catch (err) {
-        console.error(err);
-      }
-    }
-
-    function escapeHtml(s) {
-      return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    }
-
-    async function uploadCredsFile(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const text = await file.text();
-      document.getElementById('credsText').value = text;
-      await saveCredsText();
-    }
-
-    async function saveCredsText() {
-      const raw = document.getElementById('credsText').value.trim();
-      const errEl = document.getElementById('credsErr');
-      errEl.textContent = '';
-      const res = await fetch('/api/credentials', { method: 'POST', body: raw });
-      if (!res.ok) {
-        const d = await res.json();
-        errEl.textContent = d.error || 'Invalid JSON';
-        return;
-      }
-      refresh();
-    }
-
-    async function triggerSync(folderId) {
-      await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder_id: folderId })
-      });
-      setTimeout(refresh, 400);
-    }
-
-    async function toggleFolder(id, enabled) {
-      await fetch(`/api/folders/${encodeURIComponent(id)}/toggle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled })
-      });
-      refresh();
-    }
-
-    async function removeFolder(id) {
-      if (!confirm('Stop syncing this folder? Your local and Google Drive files will NOT be deleted.')) return;
-      await fetch(`/api/folders/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      refresh();
-    }
-
-    async function openBrowser() {
-      document.getElementById('addFolderErr').textContent = '';
-      document.getElementById('folderNameInput').value = '';
-      document.getElementById('browseModal').classList.add('open');
-      await browseDir('');
-    }
-
-    function closeBrowser() {
-      document.getElementById('browseModal').classList.remove('open');
-    }
-
-    async function browseDir(path) {
-      const res = await fetch('/api/browse?path=' + encodeURIComponent(path || ''));
-      const data = await res.json();
-      if (!res.ok) return;
-      currentBrowsePath = data.current;
-      currentParent = data.parent;
-      document.getElementById('currentPath').textContent = data.current;
-      const list = document.getElementById('dirList');
-      if (!data.dirs || data.dirs.length === 0) {
-        list.innerHTML = '<div class="dir-row muted">No subfolders here — click "Sync This Folder" below.</div>';
-      } else {
-        list.innerHTML = data.dirs.map(d =>
-          `<div class="dir-row" onclick="browseDir('${d.path.replace(/'/g, "\\'")}')">📁 ${escapeHtml(d.name)}</div>`
-        ).join('');
-      }
-    }
-
-    async function confirmAddFolder() {
-      const name = document.getElementById('folderNameInput').value.trim();
-      const errEl = document.getElementById('addFolderErr');
-      errEl.textContent = '';
-      const res = await fetch('/api/folders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ local_path: currentBrowsePath, name })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        errEl.textContent = data.error || 'Could not add folder';
-        return;
-      }
-      closeBrowser();
-      refresh();
-    }
-
-    refresh();
-    setInterval(refresh, 3000);
-  </script>
-</body>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2sync</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#192e2d;--paper:#f6f5ef;--line:#d9dcd2;--muted:#556764;--accent:#146553}
+body{margin:0 auto;padding:0 5% 36px;max-width:1020px;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header,.bar,.row,footer,nav{display:flex;align-items:center;gap:12px}
+header,.bar,footer{justify-content:space-between}
+header{height:76px}
+b.brand{font-size:26px;letter-spacing:-1.5px}
+.brand span{color:var(--accent);margin-right:7px}
+small,footer,.meta{color:var(--muted);font-size:13px}
+button,input,.btn{font:inherit;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;padding:9px 14px;min-width:0}
+button,.btn{cursor:pointer;font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
+button:hover,.btn:hover{background:#dfeae1}
+button:disabled{opacity:.55;cursor:wait}
+.primary{background:var(--accent);color:white;border-color:transparent}
+.primary:hover{background:#16483e}
+#hero{isolation:isolate;position:relative;overflow:hidden;background:#143d3a;color:white;border-radius:22px;padding:32px;min-height:190px}
+#hero svg{position:absolute;right:0;bottom:0;width:50%;z-index:-1}
+#hero button{color:#17382e;background:#daf3b7;border:0;margin-top:18px}
+#hero small{color:#d3e7df;display:block;max-width:54%}
+h1,h2,p{margin:0}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1.5px;font-weight:560;line-height:1.22;margin:8px 0}
+h2{font-size:19px;letter-spacing:-.5px}
+.label{font:600 11px monospace;text-transform:uppercase;letter-spacing:1.6px;color:#cfefab}
+.bar{margin:28px 0 10px}
+.row{padding:16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.fill{flex:1;min-width:130px;overflow-wrap:anywhere}
+.meta{display:block;margin-top:3px;overflow-wrap:anywhere}
+.icon{font-size:16px;display:grid;place-items:center;border-radius:14px;width:44px;height:44px;background:#e1eadb;color:var(--accent);font-size:17px}
+.err{color:#992e22;overflow-wrap:anywhere}
+#notice:not(:empty){padding:12px;background:#ffdfcf;border-radius:10px;margin-top:8px}
+.empty{padding:26px 18px;text-align:center;border:1px dashed #bfc9b9;color:var(--muted);border-radius:16px}
+footer{margin-top:32px;flex-wrap:wrap}
+dialog{background:var(--paper);color:inherit;border:none;border-radius:20px;width:min(520px,94%);padding:24px}
+dialog::backdrop{background:#0a231f88}
+dialog .bar:first-child{margin-top:0}
+input{width:100%;margin:6px 0 14px;background:white}
+#dirs{height:26vh;overflow:auto;margin-bottom:14px}
+#dirs button{display:block;text-align:left;border:0;width:100%;white-space:normal;overflow-wrap:anywhere}
+#setup{margin-top:20px}
+a{color:var(--accent)}
+#activity .row{padding:11px 0}
+#hero.busy path.route{animation:flow 2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-48}}
+@media(prefers-reduced-motion:reduce){#hero.busy path.route{animation:none}}
+@media(max-width:600px){#hero{padding:22px}#hero svg{width:52%;opacity:.75}#hero small{max-width:75%}.row{gap:7px}.row .fill{min-width:65%}.row button{flex:1 0 40%}header{height:64px}nav small{max-width:110px;overflow:hidden;text-overflow:ellipsis}button{padding:8px 10px}}
+</style>
+<header><b class="brand"><span>⇄</span>2sync</b><nav><small id="device"></small><button id="settings">Settings</button></nav></header>
+<section id="hero">
+<svg viewBox="0 0 420 208" aria-hidden="true">
+<defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe498"/><stop offset="1" stop-color="#eb835c"/></linearGradient></defs>
+<circle cx="283" cy="109" r="73" fill="url(#sun)"/>
+<path fill="#42796c" d="M28 208L151 102 177 116 237 85 331 145 420 79V208"/>
+<path fill="#76a788" d="M0 208L117 152 158 157 229 128 274 138 420 99V208"/>
+<path fill="#24584f" d="M72 208Q226 104 420 165V208"/>
+<path fill="#102f32" d="M180 208Q344 141 420 144V208"/>
+<path class="route" fill="none" stroke="#fff9dc" stroke-width="2" stroke-dasharray="4 8" stroke-linecap="round" d="M94 145C112 35 292 47 231 105S189 3 360 52"/>
+<g fill="#daf3b7" stroke="#143d3a" stroke-width="4"><circle cx="94" cy="145" r="8"/><circle cx="360" cy="52" r="8"/></g>
+</svg>
+<div class="label">This device &nbsp; ⇄ &nbsp; Google Drive</div>
+<h1 id="headline" aria-live="polite">Checking sync…</h1><small id="summary"></small>
+<button id="sync" hidden>↻ &nbsp; Sync now</button>
+</section>
+<div role="alert" class="err" id="notice"></div>
+<section id="setup" hidden>
+<h2>Connect Google Drive</h2>
+<div id="credentials"><p>Choose your Google desktop OAuth JSON file. <a href="https://github.com/thatboringcoder/2sync/blob/main/docs/google-cloud-setup.md" target="_blank" rel="noopener">Setup guide ↗</a></p>
+<input type="file" id="file" accept=".json" aria-label="Google credentials"></div>
+<a class="btn primary" id="signin" href="/api/auth/start" hidden>Sign in with Google ↗</a>
+</section>
+<section id="linked" hidden>
+<div class="bar"><h2>Folders</h2><button class="primary" id="add">＋ Link folder</button></div>
+<div id="folders"></div>
+<div class="bar"><h2>Recent activity</h2><small>Latest 40 changes</small></div>
+<div id="activity"></div>
+</section>
+<footer><span id="version"></span><span>Files stay in their original folders</span></footer>
+<dialog id="prefs">
+<div class="bar"><h2>Settings</h2><button onclick="this.closest('dialog').close()">Close</button></div>
+<p id="updates"></p>
+<p class="meta">Closing this window keeps sync running. Pause individual folders from the dashboard.</p>
+<div class="bar"><b>Google Drive</b><a id="reconnect" class="btn" href="/api/auth/start">Reconnect ↗</a></div>
+</dialog>
+<dialog id="picker">
+<div class="bar"><h2>Link an existing folder</h2><button id="cancel">Cancel</button></div>
+<label>Local path<input id="path" placeholder="/home/you/Notes"></label>
+<div id="dirs"></div>
+<label>Drive folder name<input id="name" placeholder="Use local folder name"></label>
+<p class="meta">2sync merges files in both directions. Edits and deletions sync too. Keep a separate backup of important files.</p>
+<p class="err" role="alert" id="problem"></p>
+<div class="bar"><button id="home">Home</button><button class="primary" id="link">Link and sync</button></div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id)
+const el=(tag,text,cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls})
+function button(text,fn){
+ const b=el('button',text)
+ b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){error(e)}finally{b.disabled=false}}
+ return b
+}
+function error(e){$($('picker').open?'problem':'notice').textContent=e.message}
+async function api(path,data,method=data?'POST':'GET'){
+ const r=await fetch('/api/'+path,{method,headers:{'X-2sync-Request':'1'},body:JSON.stringify(data)})
+ const json=await r.json()
+ if(!r.ok)throw Error(json.error||'Request failed')
+ if(path==='status'){
+ const b=r.headers.get('X-2sync')
+ $('version').textContent='2sync  /  Linux · '+b
+ $('updates').textContent=b==='dev'?'Development build. Updates are manual.':'Desktop installation includes login sync and daily updates from GitHub Releases.'
+ }
+ return json
+}
+const date=t=>new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+let last='',seq=0
+async function refresh(){
+ const ticket=++seq
+ try{
+ const s=await api('status')
+ if(ticket!==seq)return
+ if($('notice').dataset.offline){$('notice').textContent='';delete $('notice').dataset.offline}
+ const key=JSON.stringify(s)
+ if(key===last)return
+ const fs=s.folders||[],active=fs.filter(f=>f.enabled),issues=active.filter(f=>f.last_error)
+ $('device').textContent=s.device_name
+ $('setup').hidden=s.authenticated
+ $('credentials').hidden=s.has_credentials
+ $('signin').hidden=$('reconnect').hidden=!s.has_credentials
+ $('linked').hidden=!s.authenticated
+ $('sync').hidden=!s.authenticated||!active.length
+ $('sync').disabled=s.syncing
+ $('hero').classList.toggle('busy',s.syncing)
+ $('headline').textContent=!s.authenticated?'Set up 2sync':!fs.length?'Ready to link':!active.length?'Sync paused':s.syncing?'Syncing…':issues.length?'Needs attention':active.some(f=>!f.last_sync_at)?'Waiting for sync':'Up to date'
+ $('summary').textContent=!s.authenticated?'Sign in once to start syncing your folders.':!fs.length?'Choose a folder you already use.':active.length+' of '+fs.length+' folders active · '+fs.reduce((n,f)=>n+f.file_count,0).toLocaleString()+' files indexed'
+ $('folders').replaceChildren()
+ if(!fs.length)$('folders').append(el('p','Link a folder to sync it directly with Google Drive.','empty'))
+ for(const f of fs){
+ const row=el('div','','row'),info=el('div','','fill'),url='folders/'+encodeURIComponent(f.id)
+ info.append(el('b',f.name),el('span',f.local_path+' ⇄ '+f.drive_folder_name,'meta'),el('span',f.file_count+' files · '+(!f.enabled?'Paused':f.syncing?'Syncing…':f.last_sync_at?'Last synced '+date(f.last_sync_at):'Waiting for first sync'),'meta'))
+ if(f.enabled&&f.last_error)info.append(el('small',f.last_error,'err'))
+ row.append(el('span',!f.enabled?'II':f.last_error?'!':'⇄','icon'),info,
+ button(f.enabled?'Pause':'Resume',async()=>{await api(url+'/toggle',{enabled:!f.enabled});await refresh()}),
+ button('Unlink',async()=>{if(confirm('Stop syncing '+f.name+'? Files on this device and Drive will stay in place.')){await api(url,undefined,'DELETE');await refresh()}}))
+ $('folders').append(row)
+ }
+ $('activity').replaceChildren()
+ if(!s.recent_events?.length)$('activity').append(el('p','Transfers will appear here.','meta'))
+ for(const e of s.recent_events||[]){
+ const row=el('div','','row'),detail=el('div','','fill')
+ detail.append(el('span',e.folder_id+'/'+e.rel_path),el('small',e.detail,'meta'))
+ row.append(el('span',({upload:'↑',download:'↓',conflict:'!'})[e.action]||'−','icon'),detail,el('small',date(e.created_at)))
+ $('activity').append(row)
+ }
+ last=key
+ }catch(e){last='';$('headline').textContent='Reconnecting…';$('notice').dataset.offline='1';$('notice').textContent='Waiting for the local service. Retrying automatically.'}
+}
+async function browse(path=''){
+ const d=await api('browse?path='+encodeURIComponent(path))
+ $('path').value=d.current
+ $('problem').textContent=''
+ $('dirs').replaceChildren(button('↑  Parent folder',()=>browse(d.parent)))
+ for(const item of d.dirs||[])$('dirs').append(button('↳  '+item.name,()=>browse(item.path)))
+ $('dirs').scrollTop=0
+}
+$('settings').onclick=()=>$('prefs').showModal()
+$('add').onclick=()=>{$('name').value='';$('picker').showModal();browse().catch(error)}
+$('cancel').onclick=()=>$('picker').close()
+$('home').onclick=()=>browse().catch(error)
+$('path').onkeydown=e=>{if(e.key==='Enter')browse(e.target.value).catch(error)}
+$('link').onclick=async()=>{
+ $('link').disabled=true
+ try{await api('folders',{local_path:$('path').value,name:$('name').value.trim()});$('picker').close();await refresh()}
+ catch(e){error(e)}finally{$('link').disabled=false}
+}
+$('sync').onclick=async()=>{try{await api('sync',{});await refresh()}catch(e){error(e)}}
+$('file').onchange=async e=>{
+ try{const raw=await e.target.files[0].text();await api('credentials',JSON.parse(raw));$('notice').textContent='';await refresh()}
+ catch(err){error(err)}finally{e.target.value=''}
+}
+refresh()
+setInterval(()=>{if(!document.hidden)refresh()},3000)
+document.onvisibilitychange=()=>{if(!document.hidden)refresh()}
+</script>
 </html>

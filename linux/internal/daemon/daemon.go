@@ -2,10 +2,12 @@ package daemon
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,10 +23,10 @@ import (
 // FolderStatus is the live view of a synced folder exposed to the Web UI and CLI.
 type FolderStatus struct {
 	config.FolderConfig
-	FileCount  int        `json:"file_count"`
-	Syncing    bool       `json:"syncing"`
-	LastSyncAt int64      `json:"last_sync_at"`
-	LastError  string     `json:"last_error,omitempty"`
+	FileCount  int    `json:"file_count"`
+	Syncing    bool   `json:"syncing"`
+	LastSyncAt int64  `json:"last_sync_at"`
+	LastError  string `json:"last_error,omitempty"`
 }
 
 // StatusSnapshot is returned by GET /api/status.
@@ -45,14 +47,14 @@ type Daemon struct {
 	store     *store.Store
 	watcher   *watcher.Watcher
 
-	mu           sync.Mutex
-	driveClient  drive.Client
-	syncing      bool
-	folderSync   map[string]bool
-	lastSyncAt   map[string]int64
-	lastErr      map[string]string
-	syncTrigger  chan string // folderID or "" for all folders
-	oauthState   string
+	mu          sync.Mutex
+	driveClient drive.Client
+	syncing     bool
+	folderSync  map[string]bool
+	lastSyncAt  map[string]int64
+	lastErr     map[string]string
+	syncTrigger chan string // folderID or "" for all folders
+	oauthState  string
 }
 
 // New initializes the Daemon from configDir (~/.config/2sync).
@@ -87,7 +89,7 @@ func New(configDir string) (*Daemon, error) {
 
 	for _, f := range cfg.Folders {
 		if f.Enabled {
-			_ = os.MkdirAll(f.LocalPath, 0o755)
+
 			_ = d.watcher.WatchFolder(f.ID, f.LocalPath)
 		}
 	}
@@ -142,7 +144,7 @@ func (d *Daemon) StartAuthURL() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	state := fmt.Sprintf("2sync-%d", time.Now().UnixNano())
+	state := rand.Text()
 	d.mu.Lock()
 	d.oauthState = state
 	d.mu.Unlock()
@@ -153,8 +155,11 @@ func (d *Daemon) StartAuthURL() (string, error) {
 func (d *Daemon) FinishAuth(ctx context.Context, state, code string) error {
 	d.mu.Lock()
 	expected := d.oauthState
+	if expected == state {
+		d.oauthState = ""
+	}
 	d.mu.Unlock()
-	if expected != "" && state != expected {
+	if expected == "" || state != expected {
 		return fmt.Errorf("invalid OAuth state")
 	}
 	oauthCfg, err := drive.LoadOAuthConfig(config.CredentialsFilePath(d.configDir), d.RedirectURL())
@@ -197,13 +202,19 @@ func (d *Daemon) TryInitDrive(ctx context.Context) error {
 
 // AddFolder registers an existing local directory for in-place syncing (no copies made).
 func (d *Daemon) AddFolder(localPath, name string) (config.FolderConfig, error) {
-	abs, err := filepath.Abs(localPath)
+	if !filepath.IsAbs(localPath) {
+		return config.FolderConfig{}, fmt.Errorf("choose an absolute folder path")
+	}
+	abs, err := filepath.EvalSymlinks(localPath)
 	if err != nil {
 		return config.FolderConfig{}, err
 	}
 	info, err := os.Stat(abs)
 	if err != nil || !info.IsDir() {
 		return config.FolderConfig{}, fmt.Errorf("%q is not an existing directory", abs)
+	}
+	if overlaps(abs, d.configDir) {
+		return config.FolderConfig{}, fmt.Errorf("choose a folder outside the 2sync configuration and its parents")
 	}
 	if name == "" {
 		name = filepath.Base(abs)
@@ -215,9 +226,13 @@ func (d *Daemon) AddFolder(localPath, name string) (config.FolderConfig, error) 
 
 	d.mu.Lock()
 	for _, existing := range d.cfg.Folders {
-		if filepath.Clean(existing.LocalPath) == filepath.Clean(abs) {
+		other, err := filepath.EvalSymlinks(existing.LocalPath)
+		if err != nil {
+			other = existing.LocalPath
+		}
+		if overlaps(other, abs) {
 			d.mu.Unlock()
-			return config.FolderConfig{}, fmt.Errorf("folder %q is already synced", abs)
+			return config.FolderConfig{}, fmt.Errorf("folder overlaps %q", other)
 		}
 		if existing.ID == id {
 			id = fmt.Sprintf("%s-%d", id, time.Now().Unix()%10000)
@@ -262,6 +277,7 @@ func (d *Daemon) RemoveFolder(folderID string) error {
 	if err != nil {
 		return err
 	}
+	d.watcher.Forget(folderID)
 	return d.store.DeleteFolder(folderID)
 }
 
@@ -336,10 +352,8 @@ func (d *Daemon) SyncAllOnce(ctx context.Context, onlyFolderID string) []syncer.
 		d.folderSync[f.ID] = true
 		d.mu.Unlock()
 
-		d.watcher.SetSuppressed(true)
 		oldDriveID := f.DriveFolderID
 		res, err := eng.SyncFolder(ctx, f)
-		d.watcher.SetSuppressed(false)
 
 		d.mu.Lock()
 		d.folderSync[f.ID] = false
@@ -347,8 +361,13 @@ func (d *Daemon) SyncAllOnce(ctx context.Context, onlyFolderID string) []syncer.
 			d.lastErr[f.ID] = err.Error()
 			log.Printf("[2sync] folder %s error: %v", f.ID, err)
 		} else {
+			if d.lastErr[f.ID] != "" {
+				_ = d.watcher.WatchFolder(f.ID, f.LocalPath)
+			}
 			d.lastErr[f.ID] = ""
-			d.lastSyncAt[f.ID] = time.Now().Unix()
+			if len(res.Errors) == 0 {
+				d.lastSyncAt[f.ID] = time.Now().Unix()
+			}
 			if len(res.Errors) > 0 {
 				d.lastErr[f.ID] = res.Errors[0]
 			}
@@ -426,4 +445,8 @@ func (d *Daemon) Status() StatusSnapshot {
 	events, _ := d.store.ListEvents(40)
 	snap.RecentEvents = events
 	return snap
+}
+
+func overlaps(a, b string) bool {
+	return a == b || a == "/" || b == "/" || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
 }

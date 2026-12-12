@@ -70,8 +70,9 @@ func (e *Engine) SyncFolder(ctx context.Context, folderCfg *config.FolderConfig)
 	start := time.Now()
 	res := SyncResult{FolderID: folderCfg.ID}
 
-	if err := os.MkdirAll(folderCfg.LocalPath, 0o755); err != nil {
-		return res, fmt.Errorf("ensure local dir %q: %w", folderCfg.LocalPath, err)
+	root, err := os.Lstat(folderCfg.LocalPath)
+	if err != nil || !root.IsDir() {
+		return res, fmt.Errorf("waiting for local folder %q to return", folderCfg.LocalPath)
 	}
 
 	// Ensure remote root folder exists: My Drive/<driveRoot>/<driveFolderName>
@@ -133,7 +134,32 @@ func (e *Engine) SyncFolder(ctx context.Context, folderCfg *config.FolderConfig)
 
 	allPaths := make([]string, 0, len(pathSet))
 	for p := range pathSet {
+		if matcher.ShouldIgnore(p) {
+			continue
+		}
+		if !filepath.IsLocal(p) || path.Clean(p) != p || p == "." {
+			return res, fmt.Errorf("invalid sync path %q", p)
+		}
+		// Never follow a local symlink in a path supplied by Drive.
+		if _, ok := localMap[p]; !ok {
+			for part := p; part != "."; part = path.Dir(part) {
+				if _, ok := localMap[part]; ok {
+					break
+				}
+				info, err := os.Lstat(filepath.Join(folderCfg.LocalPath, part))
+				if err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() && !info.IsDir()) {
+					return res, fmt.Errorf("unsafe local path %q", part)
+				}
+				if err != nil && !os.IsNotExist(err) {
+					return res, err
+				}
+			}
+		}
 		allPaths = append(allPaths, p)
+	}
+	current, err := os.Lstat(folderCfg.LocalPath)
+	if err != nil || !os.SameFile(root, current) {
+		return res, fmt.Errorf("local folder changed during scan")
 	}
 	// Process parents before children (shorter depth first, then alphabetical).
 	sort.Slice(allPaths, func(i, j int) bool {
@@ -403,7 +429,7 @@ func (e *Engine) uploadFile(ctx context.Context, folderCfg *config.FolderConfig,
 	}
 	defer f.Close()
 
-	rf, err := e.drive.UploadFile(ctx, parentID, path.Base(rel), existingID, f, time.Unix(loc.ModTime, 0))
+	rf, err := e.drive.UploadFile(ctx, parentID, path.Base(rel), existingID, f, time.Unix(0, loc.ModTime))
 	if err != nil {
 		return err
 	}
@@ -473,7 +499,7 @@ func (e *Engine) downloadFile(ctx context.Context, folderCfg *config.FolderConfi
 		DriveID:     rem.ID,
 		IsDir:       false,
 		LocalMD5:    localMD5,
-		LocalMtime:  info.ModTime().Unix(),
+		LocalMtime:  info.ModTime().UnixNano(),
 		LocalSize:   info.Size(),
 		RemoteMD5:   rem.MD5,
 		RemoteMtime: rem.ModTime,
@@ -538,7 +564,7 @@ func scanLocal(root string, baseMap map[string]store.SyncEntry, matcher *IgnoreM
 
 		info, err := d.Info()
 		if err != nil {
-			return nil // File disappeared mid-scan; next pass will pick it up.
+			return err
 		}
 
 		if d.IsDir() {
@@ -546,15 +572,18 @@ func scanLocal(root string, baseMap map[string]store.SyncEntry, matcher *IgnoreM
 				RelPath: rel,
 				AbsPath: p,
 				IsDir:   true,
-				ModTime: info.ModTime().Unix(),
+				ModTime: info.ModTime().UnixNano(),
 			}
 			return nil
 		}
 
+		if !info.Mode().IsRegular() {
+			return nil
+		}
 		// Fast path: reuse cached MD5 if size and mtime match Base snapshot.
 		var sum string
 		if base, ok := baseMap[rel]; ok && !base.IsDir &&
-			base.LocalSize == info.Size() && base.LocalMtime == info.ModTime().Unix() && base.LocalMD5 != "" {
+			base.LocalSize == info.Size() && base.LocalMtime == info.ModTime().UnixNano() && base.LocalMD5 != "" {
 			sum = base.LocalMD5
 		} else {
 			sum, err = hashFileMD5(p)
@@ -568,7 +597,7 @@ func scanLocal(root string, baseMap map[string]store.SyncEntry, matcher *IgnoreM
 			AbsPath: p,
 			IsDir:   false,
 			Size:    info.Size(),
-			ModTime: info.ModTime().Unix(),
+			ModTime: info.ModTime().UnixNano(),
 			MD5:     sum,
 		}
 		return nil

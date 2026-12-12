@@ -22,20 +22,32 @@ var staticFS embed.FS
 type Server struct {
 	daemon *daemon.Daemon
 	mux    *http.ServeMux
+	build  string
 }
 
 // New creates a new local Web UI HTTP server.
-func New(d *daemon.Daemon) *Server {
+func New(d *daemon.Daemon, build string) *Server {
 	s := &Server{
-		daemon: d,
-		mux:    http.NewServeMux(),
+		daemon: d, build: build,
+		mux: http.NewServeMux(),
 	}
 	s.registerRoutes()
 	return s
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.mux
+	addr := s.daemon.Config().ListenAddr
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != addr || (r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-2sync-Request") != "1") {
+			http.Error(w, "Local 2sync requests only", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-2sync", s.build)
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		s.mux.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) registerRoutes() {

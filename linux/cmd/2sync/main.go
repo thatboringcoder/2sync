@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -21,6 +23,39 @@ func main() {
 		log.Fatalf("config dir: %v", err)
 	}
 
+	mode := "serve"
+	if len(os.Args) > 1 {
+		mode = os.Args[1]
+	} else if build != "dev" {
+		mode = "install"
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	switch mode {
+	case "install", "open":
+		if mode == "install" {
+			var src string
+			src, err = os.Executable()
+			if err == nil {
+				err = install(home, src)
+			}
+		}
+		if err == nil {
+			err = openApp(configDir)
+		}
+		if err != nil {
+			_ = exec.Command("notify-send", "2sync", err.Error()).Run()
+			log.Fatal(err)
+		}
+		return
+	case "update":
+		if err := update(home); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	d, err := daemon.New(configDir)
 	if err != nil {
 		log.Fatalf("init 2sync daemon: %v", err)
@@ -43,12 +78,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go d.Run(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); d.Run(ctx) }()
 
 	addr := d.Config().ListenAddr
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || !(host == "localhost" || net.ParseIP(host).IsLoopback()) {
+		log.Fatal("2sync requires a loopback address")
+	}
 	srv := &http.Server{
-		Addr:    addr,
-		Handler: web.New(d).Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		Addr:              addr,
+		Handler:           web.New(d, build).Handler(),
 	}
 
 	go func() {
@@ -62,4 +103,5 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("web server: %v", err)
 	}
+	<-done
 }

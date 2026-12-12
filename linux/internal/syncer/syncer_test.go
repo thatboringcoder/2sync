@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thatboringcoder/2sync/linux/internal/config"
 	"github.com/thatboringcoder/2sync/linux/internal/drive"
@@ -179,5 +180,44 @@ func TestConflictPreservesBothVersions(t *testing.T) {
 	}
 	if !foundConflict {
 		t.Fatalf("expected plan.conflict-linux-*.md to exist")
+	}
+}
+
+func TestMissingFolderDoesNotPropagateDeletion(t *testing.T) {
+	remote := drive.NewMockClient()
+	eng, fc, closeDB := setupDevice(t, "laptop", remote)
+	defer closeDB()
+	writeFile(t, filepath.Join(fc.LocalPath, "keep"), "hello")
+	if _, err := eng.SyncFolder(t.Context(), fc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(fc.LocalPath, fc.LocalPath+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.SyncFolder(t.Context(), fc); err == nil {
+		t.Fatal("synced absent folder")
+	}
+	if _, err := os.Stat(fc.LocalPath); !os.IsNotExist(err) {
+		t.Fatal("recreated folder")
+	}
+	files, err := remote.ListTree(t.Context(), fc.DriveFolderID)
+	if err != nil || files["keep"].ID == "" {
+		t.Fatal("remote file lost")
+	}
+}
+func TestFastEdits(t *testing.T) {
+	eng, fc, closeDB := setupDevice(t, "laptop", drive.NewMockClient())
+	defer closeDB()
+	p := filepath.Join(fc.LocalPath, "file")
+	for i, v := range []string{"one", "two"} {
+		writeFile(t, p, v)
+		stamp := time.Unix(1700000000, int64(i)*1e6)
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		res, err := eng.SyncFolder(t.Context(), fc)
+		if err != nil || res.Uploaded != 1 {
+			t.Fatalf("%v: %+v", err, res)
+		}
 	}
 }

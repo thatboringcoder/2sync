@@ -2,34 +2,24 @@
 
 Two-way file and folder sync between **Linux** and **Android** using your own **Google Drive** — no third-party servers, plain readable files on Drive, and zero-config defaults.
 
-## How It Works
+## CachyOS desktop · x86-64
 
-- **In-place syncing (zero duplicate storage)**: Pick any existing folder on your Linux PC (e.g. `~/Documents`, `~/Notes`, `~/Pictures`) — 2sync watches and syncs it **directly in-place** without copying files into another folder. Only a tiny metadata index (`~/.config/2sync/state.db`) is stored locally.
-- **Built-in local Web UI on Linux**: Run `2sync` and open `http://localhost:8384` (Syncthing-style) to upload your OAuth `credentials.json`, sign in with Google, watch live sync status, and click **+ Add Folder** with a visual folder picker — no CLI commands to memorize.
-- **Native Android app**: Jetpack Compose UI + `WorkManager` background sync using the exact same 3-way sync protocol.
-- **Safe conflict handling**: If a file is edited on both devices at the same time, neither version is lost — the conflicting copy is saved as `<name>.conflict-<device>-<timestamp>.<ext>`.
+1. Close the old terminal instance of 2sync if it is running. Download **2sync-linux-amd64** from the newest **Linux** build in [Releases](https://github.com/thatboringcoder/2sync/releases). Linux builds are labeled pre-release to keep Android updates separate.
+2. In Dolphin, open **Properties → Permissions**, allow execution and double-click the download. This installs 2sync for your account and enables login sync and daily updates. You can delete the downloaded installer afterward.
+3. Open **2sync** from the application menu whenever you want. It uses an installed Chromium, Chrome or Brave app window when available and falls back to your default browser. Closing the window leaves sync running.
+4. Existing settings in `~/.config/2sync` carry over. On a new setup, choose your [Google OAuth desktop JSON](docs/google-cloud-setup.md), sign in, then select **Link folder**. Use the same Google account when reconnecting.
 
-## Repository Layout
+### Where your data goes
 
-```text
-2sync/
-├── docs/
-│   ├── protocol.md           # Shared 3-way sync specification (Go & Kotlin)
-│   └── google-cloud-setup.md # Step-by-step Google Drive OAuth setup guide
-├── linux/                    # Go sync engine, daemon & embedded Web UI
-└── android/                  # Kotlin + Jetpack Compose Android app
-```
+Link existing directories such as Documents or Notes. 2sync watches each in place and checks Drive every 30 seconds by default. There is no second local sync tree. Downloads temporarily need room for the changed file. Changes on your phone download into the linked folder. Conflicting edits can produce a separate conflict file. **Deletions propagate both ways.** Unlinking keeps files on both sides. Pause before unmounting removable storage, especially if the mount point stays visible as an empty directory.
 
-## Quick Start (Linux)
+The app keeps an index, recent events, settings and OAuth tokens in its configuration directory. The binary lives at `~/.local/bin/2sync`. The installer manages the matching launcher and the 2sync user units, replacing earlier versions of those files. Requires systemd user services and a desktop session.
 
-1. Follow [docs/google-cloud-setup.md](docs/google-cloud-setup.md) to get your free Google Drive OAuth `credentials.json`.
-2. Build and run:
-   ```bash
-   cd linux
-   go build -o 2sync ./cmd/2sync
-   ./2sync
-   ```
-3. Open `http://localhost:8384` in your browser, upload `credentials.json`, click **Sign in with Google**, and click **+ Add Folder** to link any existing folder in-place!
+### Updates and development
+
+Linux changes on main run tests and publish a numbered build through GitHub Actions. The user timer checks GitHub Releases daily, verifies the asset against GitHub's SHA-256 digest and replaces the binary atomically before restarting the service. This trusts the repository and its release workflow. Disable **2sync-update.timer** in your user service manager to opt out. Disable **2sync.service** there to stop login sync.
+
+For development, run `go test ./...` then `go run ./cmd/2sync serve` from `linux/` and open http://127.0.0.1:8384. Development builds do not install themselves automatically.
 
 ## Quick Start (Android)
 

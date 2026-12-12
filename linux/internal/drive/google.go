@@ -134,6 +134,13 @@ func (g *GoogleClient) EnsureFolderPath(ctx context.Context, parts []string) (st
 
 // ListTree recursively lists all non-trashed files and subfolders under rootFolderID.
 func (g *GoogleClient) ListTree(ctx context.Context, rootFolderID string) (map[string]RemoteFile, error) {
+	root, err := g.svc.Files.Get(rootFolderID).Context(ctx).Fields("trashed,mimeType").Do()
+	if err != nil {
+		return nil, err
+	}
+	if root.Trashed || root.MimeType != FolderMimeType {
+		return nil, fmt.Errorf("Drive folder unavailable")
+	}
 	result := make(map[string]RemoteFile)
 	if err := g.listChildren(ctx, rootFolderID, "", result); err != nil {
 		return nil, err
@@ -164,11 +171,17 @@ func (g *GoogleClient) listChildren(ctx context.Context, parentID, prefix string
 				continue
 			}
 
+			if f.Name == "" || f.Name == "." || f.Name == ".." || strings.Contains(f.Name, "/") {
+				return fmt.Errorf("unsupported Drive name %q", f.Name)
+			}
 			rel := f.Name
 			if prefix != "" {
 				rel = path.Join(prefix, f.Name)
 			}
 
+			if _, ok := out[rel]; ok {
+				return fmt.Errorf("duplicate Drive path %q", rel)
+			}
 			var modUnix int64
 			if t, err := time.Parse(time.RFC3339, f.ModifiedTime); err == nil {
 				modUnix = t.Unix()

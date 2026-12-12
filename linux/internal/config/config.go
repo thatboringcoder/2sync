@@ -46,24 +46,13 @@ func Dir() (string, error) {
 	return dir, nil
 }
 
-// DefaultMagicDir returns ~/2sync and ensures it exists.
-func DefaultMagicDir() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home dir: %w", err)
-	}
-	dir := filepath.Join(home, "2sync")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("create default sync dir: %w", err)
-	}
-	return dir, nil
-}
-
 // Path helpers for files inside ~/.config/2sync.
-func ConfigFilePath(configDir string) string      { return filepath.Join(configDir, "config.json") }
-func CredentialsFilePath(configDir string) string { return filepath.Join(configDir, "credentials.json") }
-func TokenFilePath(configDir string) string       { return filepath.Join(configDir, "token.json") }
-func StateDBPath(configDir string) string         { return filepath.Join(configDir, "state.db") }
+func ConfigFilePath(configDir string) string { return filepath.Join(configDir, "config.json") }
+func CredentialsFilePath(configDir string) string {
+	return filepath.Join(configDir, "credentials.json")
+}
+func TokenFilePath(configDir string) string { return filepath.Join(configDir, "token.json") }
+func StateDBPath(configDir string) string   { return filepath.Join(configDir, "state.db") }
 
 // Default returns a clean initial configuration. Users pick any existing local folders
 // directly in the Web UI so files are synced in-place with zero duplicate copies.

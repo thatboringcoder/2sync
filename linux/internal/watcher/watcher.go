@@ -18,9 +18,9 @@ type Watcher struct {
 	debounce time.Duration
 	onChange func(folderID string)
 
-	mu        sync.Mutex
-	roots     map[string]string // folderID -> absPath
-	suppressed bool
+	mu    sync.Mutex
+	roots map[string]string // folderID -> absPath
+
 }
 
 // New creates a new recursive filesystem Watcher.
@@ -40,11 +40,19 @@ func New(debounce time.Duration, onChange func(folderID string)) (*Watcher, erro
 	}, nil
 }
 
-// SetSuppressed pauses/resumes firing change callbacks (used while 2sync itself writes downloaded files).
-func (w *Watcher) SetSuppressed(v bool) {
+func (w *Watcher) Forget(id string) {
 	w.mu.Lock()
-	w.suppressed = v
-	w.mu.Unlock()
+	defer w.mu.Unlock()
+	root, ok := w.roots[id]
+	if !ok {
+		return
+	}
+	delete(w.roots, id)
+	for _, p := range w.fw.WatchList() {
+		if p == root || strings.HasPrefix(p, root+"/") {
+			_ = w.fw.Remove(p)
+		}
+	}
 }
 
 // WatchFolder registers a local root directory and all its subdirectories.
@@ -124,12 +132,6 @@ func (w *Watcher) Run(ctx context.Context) error {
 				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
 					_ = w.addRecursive(ev.Name)
 				}
-			}
-			w.mu.Lock()
-			sup := w.suppressed
-			w.mu.Unlock()
-			if sup {
-				continue
 			}
 			if folderID := w.folderForPath(ev.Name); folderID != "" {
 				trigger(folderID)

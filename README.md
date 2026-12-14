@@ -9,6 +9,10 @@ Two-way file and folder sync between **Linux** and **Android** using your own **
 3. Open **2sync** from the application menu whenever you want. It uses an installed Chromium, Chrome or Brave app window when available and falls back to your default browser. Closing the window leaves sync running.
 4. Existing settings in `~/.config/2sync` carry over. On a new setup, choose your [Google OAuth desktop JSON](docs/google-cloud-setup.md), sign in, then select **Link folder**. Use the same Google account when reconnecting.
 
+### Native KDE Plasma 6 app
+
+After installing the Linux service, download **2sync-kde-linux-amd64.zip** from the newest **KDE** build in [Releases](https://github.com/thatboringcoder/2sync/releases). Extract the ZIP and run `python3 -B install.py` from that directory. Open **2sync** from the application menu. Use **Upload folder** to copy a directory once, or **Sync this folder** in Dolphin for two-way sync. The **Updates** panel controls daily KDE updates. See the [KDE guide](linux/kde/README.md) for dependencies and offline files.
+
 ### Where your data goes
 
 Link existing directories such as Documents or Notes. 2sync watches each in place and checks Drive every 30 seconds by default. There is no second local sync tree. Downloads temporarily need room for the changed file. Changes on your phone download into the linked folder. Conflicting edits can produce a separate conflict file. **Deletions propagate both ways.** Unlinking keeps files on both sides. Pause before unmounting removable storage, especially if the mount point stays visible as an empty directory.

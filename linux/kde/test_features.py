@@ -87,6 +87,23 @@ def release(n):
 
 
 class Updates(unittest.TestCase):
+    @patch.object(update.subprocess, "run")
+    @patch.object(update, "fetch")
+    def test_rate_limit_fallback(self, fetch, run):
+        fetch.side_effect = update.urllib.error.HTTPError(
+            update.API, 403, "rate limit", {"X-RateLimit-Remaining":"0"}, None)
+        run.return_value.stdout = update.json.dumps([release(3)]).encode()
+        self.assertEqual(update.select(update.releases(), 2)[0],3)
+        self.assertEqual(run.call_args.args[0][0:4],["/usr/bin/gh","api","--hostname","github.com"])
+
+    @patch.object(update.subprocess, "run")
+    @patch.object(update, "fetch")
+    def test_other_failures_do_not_use_cli(self, fetch, run):
+        fetch.side_effect = update.urllib.error.HTTPError(update.API, 403, "denied", {}, None)
+        with self.assertRaises(update.urllib.error.HTTPError):
+            update.releases()
+        run.assert_not_called()
+
     def test_latest_numbered(self):
         data=[release(2),dict(release(30),draft=True),release(11),dict(release(9),tag_name="linux-9")]
         self.assertEqual(update.select(data,1)[0],11)

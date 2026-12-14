@@ -28,7 +28,9 @@ The user timer `2sync-kde-update.timer` runs separately from the background serv
 It trusts the GitHub repository and its release workflow. Each update verifies the
 GitHub SHA-256 digest, expected files and build number, then starts Qt offscreen
 before switching to the new build. Reopen the app to use the new version.
-Existing windows and transfers stay on their original build.
+Existing windows and transfers stay on their original build. If the public
+API rate limit is exhausted, an already signed-in GitHub CLI can fetch public
+release metadata. It never sends a GitHub token to the asset downloader.
 
 Pushes to main under `linux/kde/` trigger the KDE workflow. It publishes
 `2sync-kde-linux-amd64.zip` in a numbered `kde-N` prerelease. To install a

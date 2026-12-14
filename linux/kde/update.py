@@ -78,6 +78,27 @@ def fetch(url):
         return data
 
 
+def releases():
+    try:
+        return json.loads(fetch(API))
+    except urllib.error.HTTPError as exc:
+        # Never pass credentials to the downloader. Use the signed-in GitHub
+        # CLI for public metadata only when anonymous API requests run out.
+        if exc.code != 429 and not (exc.code == 403 and exc.headers.get("X-RateLimit-Remaining") == "0"):
+            raise
+        exc.close()
+    try:
+        reply = subprocess.run(
+            ["/usr/bin/gh", "api", "--hostname", "github.com", f"repos/{REPO}/releases?per_page=100"],
+            env=dict(os.environ, GH_PROMPT_DISABLED="1"), stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("GitHub rate limit reached. Try again later. Installed build unchanged.") from exc
+    if len(reply.stdout) > LIMIT:
+        raise ValueError("Release response too large.")
+    return json.loads(reply.stdout)
+
+
 def unpack(payload, version, digest, target):
     if "sha256:"+hashlib.sha256(payload).hexdigest()!=digest:
         raise ValueError("Release checksum mismatch. Kept installed version.")
@@ -103,7 +124,7 @@ def check():
         except BlockingIOError:
             return "An update check is already running."
         current=build(BASE/"current")
-        release=select(json.loads(fetch(API)), current)
+        release=select(releases(), current)
         if not release:
             return f"KDE build {current} is up to date." if current else "No numbered KDE release available yet."
         version, url, digest = release

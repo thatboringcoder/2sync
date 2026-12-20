@@ -3,6 +3,8 @@ package com.thatboringcoder.twosync.sync
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.documentfile.provider.DocumentFile
 import java.io.IOException
 
@@ -56,30 +58,30 @@ object FolderBrowser {
         subRelPath: String = ""
     ): List<BrowsedItem> {
         val dir = resolveSubDir(context, rootTreeUri, subRelPath)
+        return listChildren(context, rootTreeUri, dir.uri, subRelPath)
+    }
+
+    fun listChildren(context: Context, tree: Uri, parent: Uri?, path: String): List<BrowsedItem> {
+        val parentId = if (parent == null) DocumentsContract.getTreeDocumentId(tree)
+            else DocumentsContract.getDocumentId(parent)
+        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
         val matcher = IgnoreMatcher()
         val items = mutableListOf<BrowsedItem>()
-
-        for (child in dir.listFiles()) {
-            val name = child.name ?: continue
-            val rel = if (subRelPath.isBlank()) name else "$subRelPath/$name"
-            if (matcher.shouldIgnore(rel)) continue
-            val isDir = child.isDirectory
-            val mime = child.type ?: guessMimeType(name)
-            val size = if (isDir) 0L else child.length()
-            items.add(
-                BrowsedItem(
-                    name = name,
-                    relPath = rel,
-                    uriString = child.uri.toString(),
-                    mimeType = mime,
-                    isDir = isDir,
-                    sizeBytes = size,
-                    lastModifiedMs = child.lastModified(),
-                    isEditableText = !isDir && isTextEditable(name, mime, size)
-                )
-            )
-        }
-
+        context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(1) ?: continue
+                val rel = if (path.isBlank()) name else "$path/$name"
+                if (matcher.shouldIgnore(rel)) continue
+                val child = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))
+                val mime = cursor.getString(2) ?: guessMimeType(name)
+                val isDir = mime == Document.MIME_TYPE_DIR
+                val size = if (isDir) 0L else cursor.getLong(3)
+                items.add(BrowsedItem(name, rel, child.toString(), mime, isDir, size,
+                    cursor.getLong(4), !isDir && isTextEditable(name, mime, size)))
+            }
+        } ?: throw IOException("Cannot read this folder. Check folder access.")
         return items.sortedWith(
             compareByDescending<BrowsedItem> { it.isDir }
                 .thenBy { it.name.lowercase() }
@@ -111,11 +113,11 @@ object FolderBrowser {
         val finalName = if ('.' in cleanName) cleanName else "$cleanName.md"
         val dir = resolveSubDir(context, rootTreeUri, subRelPath)
 
-        val existing = dir.findFile(finalName)
-        val doc = existing ?: dir.createFile(guessMimeType(finalName), finalName)
+        if (dir.findFile(finalName) != null) throw IOException("A file with this name already exists")
+        val doc = dir.createFile(guessMimeType(finalName), finalName)
             ?: throw IOException("Could not create file '$finalName'")
 
-        if (existing == null && initialContent.isNotEmpty()) {
+        if (initialContent.isNotEmpty()) {
             writeTextFile(context, doc.uri, initialContent)
         }
 

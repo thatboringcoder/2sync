@@ -69,7 +69,7 @@ class ConfigRepository(context: Context) {
         prefs.edit().putString("folders_json", arr.toString()).apply()
     }
 
-    fun addFolder(name: String, localUri: String, driveFolderName: String): FolderConfig {
+    fun addFolder(name: String, localUri: String, driveFolderName: String, localOnly: Boolean = false): FolderConfig {
         val current = getFolders().toMutableList()
         val baseId = sanitizeName(driveFolderName.ifBlank { name }).ifEmpty {
             "folder-${System.currentTimeMillis() % 10000}"
@@ -82,8 +82,8 @@ class ConfigRepository(context: Context) {
             id = id,
             name = name.ifBlank { id },
             localUri = localUri,
-            driveFolderName = driveFolderName.ifBlank { id },
-            enabled = true
+            driveFolderName = if (localOnly) "" else driveFolderName.ifBlank { id },
+            enabled = !localOnly
         )
         current.add(cfg)
         saveFolders(current)

@@ -46,7 +46,7 @@ class OtaUpdater(
         val req = Request.Builder()
             .url(url)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "2sync-android/$currentVersion")
+            .header("User-Agent", "Miralier-android/$currentVersion")
             .get()
             .build()
 
@@ -83,12 +83,12 @@ class OtaUpdater(
         updatesDir.listFiles()?.forEach { it.delete() }
 
         val safeName = release.apkName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            .ifBlank { "2sync-${release.versionName}.apk" }
+            .ifBlank { "Miralier-${release.versionName}.apk" }
         val outFile = File(updatesDir, safeName)
 
         val req = Request.Builder()
             .url(release.apkDownloadUrl)
-            .header("User-Agent", "2sync-android/${BuildConfig.VERSION_NAME}")
+            .header("User-Agent", "Miralier-android/${BuildConfig.VERSION_NAME}")
             .get()
             .build()
 

@@ -31,6 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
@@ -86,7 +89,7 @@ fun FolderBrowserScreen(
     onOpenItem: (BrowsedItem) -> Unit,
     onOpenExternally: () -> Unit,
     onUpdateText: (String) -> Unit,
-    onSaveAndSync: () -> Unit,
+    onSaveAndSync: (Boolean) -> Unit,
     onCloseEditor: () -> Unit,
     onCreateFile: (String) -> Unit,
     onDeleteItem: (BrowsedItem) -> Unit,
@@ -96,7 +99,8 @@ fun FolderBrowserScreen(
     var itemToDelete by remember { mutableStateOf<BrowsedItem?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val handleBack = {
+    val handleBack = back@{
+        if (browser.saving) return@back
         if (browser.editingFile != null && browser.editorDirty) {
             showDiscardDialog = true
         } else {
@@ -119,7 +123,7 @@ fun FolderBrowserScreen(
             error = browser.error,
             onBack = handleBack,
             onTextChange = onUpdateText,
-            onSaveAndSync = onSaveAndSync,
+            onSaveAndSync = { onSaveAndSync(false) },
             onOpenExternally = onOpenExternally
         )
     } else {
@@ -146,7 +150,7 @@ fun FolderBrowserScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Creates a file right inside this synced folder (defaults to .md if no extension is given).",
+                        "Saved in this folder on your device. Names without an extension use .md.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText
                     )
@@ -192,7 +196,8 @@ fun FolderBrowserScreen(
             title = { Text("Delete \"${del.name}\"?") },
             text = {
                 Text(
-                    "This deletes the file on your phone and moves the synced copy to Google Drive Trash (recoverable from Drive Trash).",
+                    if (browser.folder?.localOnly == true) "This deletes the file from your phone."
+                    else "This deletes the file on your phone. The next sync moves the linked copy to Google Drive Trash.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedText
                 )
@@ -229,21 +234,21 @@ fun FolderBrowserScreen(
             title = { Text("Unsaved changes") },
             text = {
                 Text(
-                    "Save your edits and sync them to Google Drive before leaving?",
+                    "Save your edits on this device before leaving?",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedText
                 )
             },
             confirmButton = {
                 Button(
+                    enabled = !isFolderSyncing,
                     onClick = {
                         showDiscardDialog = false
-                        onSaveAndSync()
-                        onCloseEditor()
+                        onSaveAndSync(true)
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Save & Sync")
+                    Text("Save")
                 }
             },
             dismissButton = {
@@ -272,6 +277,12 @@ private fun DirectoryListScreen(
     onSyncFolder: () -> Unit
 ) {
     val folder = browser.folder ?: return
+    var query by rememberSaveable(folder.id, browser.currentSubPath) { mutableStateOf<String?>(null) }
+    val term = query.orEmpty().trim()
+    val visibleItems = remember(browser.items, term) {
+        if (term.isEmpty()) browser.items else browser.items.filter { it.name.contains(term, true) }
+    }
+    BackHandler(enabled = query != null) { query = null }
 
     Column(
         modifier = Modifier
@@ -293,7 +304,7 @@ private fun DirectoryListScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { if (query != null) query = null else onBack() }) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
@@ -302,7 +313,7 @@ private fun DirectoryListScreen(
                 }
                 Column(modifier = Modifier.padding(start = 4.dp)) {
                     Text(
-                        text = folder.name,
+                        text = browser.currentSubPath.substringAfterLast('/').ifBlank { folder.name },
                         style = MaterialTheme.typography.titleLarge,
                         fontSize = 18.sp,
                         color = Paper,
@@ -310,13 +321,9 @@ private fun DirectoryListScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (browser.currentSubPath.isBlank()) {
-                            "2sync/${folder.driveFolderName}"
-                        } else {
-                            "2sync/${folder.driveFolderName}/${browser.currentSubPath}"
-                        },
+                        text = listOf("On this device", folder.name, browser.currentSubPath)
+                            .filter { it.isNotBlank() }.joinToString(" / "),
                         style = MaterialTheme.typography.labelMedium,
-                        fontFamily = FontFamily.Monospace,
                         color = MutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -325,10 +332,13 @@ private fun DirectoryListScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onRequestNewFile) {
+                IconButton(onClick = { query = if (query == null) "" else null }) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search this folder", tint = Paper)
+                }
+                IconButton(onClick = onRequestNewFile, enabled = !browser.loading) {
                     Icon(Icons.Rounded.NoteAdd, contentDescription = "New File", tint = Tangerine)
                 }
-                IconButton(onClick = onSyncFolder, enabled = canSync && !isFolderSyncing) {
+                if (!folder.localOnly) IconButton(onClick = onSyncFolder, enabled = canSync && !isFolderSyncing) {
                     Icon(
                         Icons.Rounded.Sync,
                         contentDescription = "Sync folder",
@@ -338,6 +348,17 @@ private fun DirectoryListScreen(
             }
         }
 
+        if (query != null) {
+            OutlinedTextField(
+                value = query.orEmpty(), onValueChange = { query = it }, singleLine = true,
+                placeholder = { Text("Search this folder") },
+                trailingIcon = {
+                    IconButton(onClick = { query = null }) { Icon(Icons.Rounded.Close, "Close search") }
+                },
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
         AnimatedVisibility(visible = browser.loading || isFolderSyncing) {
             LinearProgressIndicator(
                 modifier = Modifier
@@ -382,7 +403,8 @@ private fun DirectoryListScreen(
             }
         }
 
-        if (!browser.loading && browser.items.isEmpty()) {
+        if (browser.loading && browser.items.isEmpty()) return@Column
+        if (visibleItems.isEmpty() && browser.error == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -399,9 +421,13 @@ private fun DirectoryListScreen(
                         tint = SubtleText,
                         modifier = Modifier.size(44.dp)
                     )
-                    Text("This folder is empty", style = MaterialTheme.typography.titleMedium, color = Paper)
+                    Text(if (term.isEmpty()) "This folder is empty" else "No matches here", style = MaterialTheme.typography.titleMedium, color = Paper)
                     Text(
-                        "Create a file here or sync with your computer.",
+                        when {
+                            term.isNotEmpty() -> "Try another name or search all folders from Folders."
+                            folder.localOnly -> "Tap New File to create a note here."
+                            else -> "Create a file here or sync with Drive."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText
                     )
@@ -413,7 +439,7 @@ private fun DirectoryListScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                items(browser.items, key = { it.uriString }) { item ->
+                items(visibleItems, key = { it.uriString }) { item ->
                     BrowsedItemRow(
                         item = item,
                         onClick = { onOpenItem(item) },
@@ -428,10 +454,11 @@ private fun DirectoryListScreen(
 }
 
 @Composable
-private fun BrowsedItemRow(
+internal fun BrowsedItemRow(
     item: BrowsedItem,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: (() -> Unit)? = null,
+    location: String? = null
 ) {
     val touch = remember { MutableInteractionSource() }
     val (icon, tint) = iconForItem(item)
@@ -476,7 +503,7 @@ private fun BrowsedItemRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val subtitle = if (item.isDir) {
+                    val subtitle = location ?: if (item.isDir) {
                         "Folder"
                     } else {
                         val actionHint = if (item.isEditableText) "Edit in-app" else "Open"
@@ -494,8 +521,8 @@ private fun BrowsedItemRow(
 
             if (item.isDir) {
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = SubtleText)
-            } else {
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+            } else if (onDelete != null) {
+                IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete file",
@@ -567,7 +594,7 @@ private fun FileEditorScreen(
                             syncing -> "Syncing to Drive…"
                             dirty -> "Unsaved changes"
                             !feedback.isNullOrBlank() -> feedback
-                            !canSync -> "Local only"
+                            !canSync -> "On this device"
                             else -> "No unsaved changes"
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -584,7 +611,7 @@ private fun FileEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(onClick = onOpenExternally) {
+                IconButton(onClick = onOpenExternally, enabled = !saving && !dirty) {
                     Icon(
                         Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = "Open in external app",
@@ -594,7 +621,7 @@ private fun FileEditorScreen(
                 }
                 Button(
                     onClick = onSaveAndSync,
-                    enabled = !saving && !syncing && (dirty || canSync),
+                    enabled = !saving && !syncing && dirty,
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -611,7 +638,7 @@ private fun FileEditorScreen(
                     } else {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(if (canSync) "Save & sync" else "Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Save", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                 }
             }
@@ -658,7 +685,7 @@ private fun FileEditorScreen(
         ) {
             if (text.isEmpty()) {
                 Text(
-                    text = "Start typing… Tap \"Save & Sync\" when done to update your Linux PC.",
+                    text = "Start typing…",
                     style = TextStyle(
                         color = SubtleText,
                         fontSize = 15.sp,
@@ -668,6 +695,7 @@ private fun FileEditorScreen(
             }
             BasicTextField(
                 value = text,
+                readOnly = saving,
                 onValueChange = onTextChange,
                 textStyle = TextStyle(
                     color = Paper,
@@ -696,7 +724,7 @@ private fun FileEditorScreen(
                 color = SubtleText
             )
             Text(
-                text = "UTF-8 · In-Place Sync",
+                text = "On this device",
                 style = MaterialTheme.typography.labelSmall,
                 color = SubtleText
             )

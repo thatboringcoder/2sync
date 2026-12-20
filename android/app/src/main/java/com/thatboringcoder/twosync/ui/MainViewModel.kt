@@ -3,6 +3,10 @@ package com.thatboringcoder.twosync.ui
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.thatboringcoder.twosync.sync.LocalMatch
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,6 +71,8 @@ data class BrowserUiState(
 data class MainUiState(
     val deviceName: String = "android",
     val accountEmail: String? = null,
+    val online: Boolean = false,
+    val unmetered: Boolean = false,
     val isSignedIn: Boolean = false,
     val isSyncingAll: Boolean = false,
     val wifiOnly: Boolean = false,
@@ -78,7 +84,10 @@ data class MainUiState(
     val statusBanner: String? = null,
     val ota: OtaUiState = OtaUiState(),
     val browser: BrowserUiState = BrowserUiState()
-)
+) {
+    val networkReady get() = online && (!wifiOnly || unmetered)
+    val canSync get() = isSignedIn && networkReady
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
@@ -89,7 +98,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private val connectivity = appContext.getSystemService(ConnectivityManager::class.java)!!
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = updateNetwork()
+        override fun onLost(network: Network) = updateNetwork()
+    }
+
+    private fun updateNetwork() {
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        _uiState.update {
+            it.copy(
+                online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
+                unmetered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+            )
+        }
+    }
+
     init {
+        connectivity.registerDefaultNetworkCallback(networkCallback)
+        updateNetwork()
         refreshState()
         SyncWorker.schedulePeriodic(
             appContext,
@@ -127,7 +154,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 recentEvents = events
             )
         }
-        if (account != null) {
+        if (_uiState.value.canSync) {
             fetchRemoteDriveSubfolders()
         }
     }
@@ -160,28 +187,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addFolderFromTreeUri(treeUri: Uri, customDriveSubfolder: String) {
+    fun addFolderFromTreeUri(treeUri: Uri, customDriveSubfolder: String, localOnly: Boolean = false) {
+        val existing = configRepo.getFolders().firstOrNull { it.localUri == treeUri.toString() }
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         try {
             appContext.contentResolver.takePersistableUriPermission(treeUri, flags)
-        } catch (_: Exception) {
+        } catch (_: SecurityException) {
+            _uiState.update { it.copy(statusBanner = "Choose a folder with read and write access.") }
+            return
         }
 
+        if (existing != null && (!existing.localOnly || localOnly)) {
+            openFolderBrowser(existing)
+            return
+        }
         val doc = DocumentFile.fromTreeUri(appContext, treeUri)
         val displayName = doc?.name?.ifBlank { "Folder" } ?: "Folder"
         val driveSub = customDriveSubfolder.ifBlank { ConfigRepository.sanitizeName(displayName) }
 
-        val created = configRepo.addFolder(
+        val created = existing?.copy(driveFolderName = driveSub.ifBlank { existing.id }, enabled = true)
+            ?.also(configRepo::updateFolder) ?: configRepo.addFolder(
             name = displayName,
             localUri = treeUri.toString(),
-            driveFolderName = driveSub
+            driveFolderName = driveSub,
+            localOnly = localOnly
         )
         refreshState()
-        syncSingleFolder(created.id)
+        if (created.enabled) syncSingleFolder(created.id)
     }
 
     fun toggleFolder(folderId: String, enabled: Boolean) {
         val f = configRepo.getFolders().find { it.id == folderId } ?: return
+        if (f.localOnly) return
         configRepo.updateFolder(f.copy(enabled = enabled))
         refreshState()
         if (enabled) syncSingleFolder(folderId)
@@ -220,20 +257,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- In-App Folder Browser & File Editor ---
 
-    fun openFolderBrowser(folder: FolderConfig) {
+    fun openMatch(match: LocalMatch) {
+        val item = match.item
+        val path = if (item.isDir) item.relPath else item.relPath.substringBeforeLast('/', "")
+        openFolderBrowser(match.folder, path)
+        if (!item.isDir) openBrowsedItem(item)
+    }
+
+    fun openFolderBrowser(folder: FolderConfig, path: String = "") {
         _uiState.update {
             it.copy(
                 browser = BrowserUiState(
                     folder = folder,
-                    currentSubPath = "",
+                    currentSubPath = path,
                     loading = true
                 )
             )
         }
-        loadBrowserDirectory(folder, "")
+        loadBrowserDirectory(folder, path)
     }
 
     fun closeFolderBrowser() {
+        listing?.cancel()
         _uiState.update { it.copy(browser = BrowserUiState()) }
     }
 
@@ -243,6 +288,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 browser = it.browser.copy(
                     currentSubPath = subRelPath,
+                    items = emptyList(),
                     loading = true,
                     error = null,
                     feedbackMessage = null
@@ -272,8 +318,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadBrowserDirectory(folder, b.currentSubPath)
     }
 
+    private var listing: kotlinx.coroutines.Job? = null
+
     private fun loadBrowserDirectory(folder: FolderConfig, subRelPath: String) {
-        viewModelScope.launch {
+        listing?.cancel()
+        listing = viewModelScope.launch {
             try {
                 val items = withContext(Dispatchers.IO) {
                     FolderBrowser.listDirectory(appContext, Uri.parse(folder.localUri), subRelPath)
@@ -284,11 +333,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         browser = it.browser.copy(
                             currentSubPath = subRelPath,
                             items = items,
-                            loading = false,
-                            error = null
+                            loading = false
                         )
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -308,6 +358,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (item.isEditableText) {
+            val source = _uiState.value.browser
             viewModelScope.launch {
                 _uiState.update {
                     it.copy(browser = it.browser.copy(loading = true, error = null, feedbackMessage = null))
@@ -317,7 +368,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         FolderBrowser.readTextFile(appContext, Uri.parse(item.uriString))
                     }
                     _uiState.update {
-                        it.copy(
+                        if (it.browser.folder != source.folder || it.browser.currentSubPath != source.currentSubPath) it
+                        else it.copy(
                             browser = it.browser.copy(
                                 loading = false,
                                 editingFile = item,
@@ -328,7 +380,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } catch (e: Exception) {
                     _uiState.update {
-                        it.copy(
+                        if (it.browser.folder != source.folder || it.browser.currentSubPath != source.currentSubPath) it
+                        else it.copy(
                             browser = it.browser.copy(
                                 loading = false,
                                 error = "Cannot open file: ${e.message}"
@@ -354,7 +407,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     browser = it.browser.copy(
                         externalOpenPendingSync = true,
-                        feedbackMessage = "Opened externally — will auto-sync when you return"
+                        feedbackMessage = "Opened in another app"
                     )
                 )
             }
@@ -381,10 +434,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveEditorAndSync() {
+    fun saveEditorAndSync(closeAfterSave: Boolean = false) {
         val b = _uiState.value.browser
         val folder = b.folder ?: return
         val file = b.editingFile ?: return
+        if (b.saving) return
         val text = b.editorText
 
         viewModelScope.launch {
@@ -402,8 +456,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
+                if (closeAfterSave) closeEditor()
                 loadBrowserDirectory(folder, b.currentSubPath)
-                if (_uiState.value.isSignedIn && folder.enabled) {
+                if (_uiState.value.canSync && folder.enabled) {
                     syncSingleFolder(folder.id)
                 }
             } catch (e: Exception) {
@@ -478,7 +533,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    FolderBrowser.deleteItem(appContext, Uri.parse(item.uriString))
+                    check(FolderBrowser.deleteItem(appContext, Uri.parse(item.uriString))) { "Access denied" }
                 }
                 if (b.editingFile?.uriString == item.uriString) {
                     closeEditor()
@@ -487,11 +542,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         browser = it.browser.copy(
-                            feedbackMessage = "Deleted ${item.name} — syncing to Drive Trash…"
+                            feedbackMessage = "Deleted ${item.name} on this device"
                         )
                     )
                 }
-                if (_uiState.value.isSignedIn && folder.enabled) {
+                if (_uiState.value.canSync && folder.enabled) {
                     syncSingleFolder(folder.id)
                 }
             } catch (e: Exception) {
@@ -514,12 +569,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     browser = it.browser.copy(
                         externalOpenPendingSync = false,
-                        feedbackMessage = "Checking for edits & syncing…"
+                        feedbackMessage = "Checking for local edits…"
                     )
                 )
             }
             loadBrowserDirectory(folder, b.currentSubPath)
-            if (_uiState.value.isSignedIn && folder.enabled) {
+            if (_uiState.value.canSync && folder.enabled) {
                 syncSingleFolder(folder.id)
             }
         }
@@ -659,6 +714,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun syncInternal(onlyFolderId: String?) {
+        if (!_uiState.value.networkReady) return
         if (!_uiState.value.isSignedIn) {
             _uiState.update { it.copy(statusBanner = "Sign in with Google first to sync.") }
             return
@@ -735,6 +791,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        connectivity.unregisterNetworkCallback(networkCallback)
         store.close()
         super.onCleared()
     }

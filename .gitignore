@@ -28,6 +28,7 @@ linux/2sync
 
 # Android / Gradle build artifacts
 android/.gradle/
+android/.kotlin/
 android/build/
 android/app/build/
 android/captures/

@@ -7,7 +7,9 @@ data class FolderConfig(
     val driveFolderName: String,
     val driveFolderId: String = "",
     val enabled: Boolean = true
-)
+) {
+    val localOnly get() = driveFolderName.isEmpty() && !enabled
+}
 
 data class SyncEntry(
     val folderId: String,

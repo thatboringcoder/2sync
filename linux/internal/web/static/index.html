@@ -6,6 +6,7 @@
 <link rel="icon" href="/miralier.svg">
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 :root{--ink:#192e2d;--paper:#f6f5ef;--line:#d9dcd2;--muted:#556764;--accent:#146553}
 body{margin:0 auto;padding:0 5% 36px;max-width:1020px;background:var(--paper);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
 header,.bar,.row,footer,nav{display:flex;align-items:center;gap:12px}
@@ -75,6 +76,8 @@ a{color:var(--accent)}
 </section>
 <section id="linked" hidden>
 <div class="bar"><h2>Folders</h2><button class="primary" id="add">＋ Link folder</button></div>
+<input type="search" id="search" placeholder="Search linked folders by name or path" aria-label="Search linked folders">
+<p id="noMatches" role="status" hidden>No matching folders</p>
 <div id="folders"></div>
 <div class="bar"><h2>Recent activity</h2><small>Latest 40 changes</small></div>
 <div id="activity"></div>
@@ -117,6 +120,13 @@ async function api(path,data,method=data?'POST':'GET'){
 }
 const date=t=>new Date(t*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
 let last='',seq=0
+function filterFolders(){
+ const query=$('search').value.trim().toLowerCase()
+ const rows=$('folders').querySelectorAll('.row')
+ for(const row of rows)row.hidden=!row.dataset.search.includes(query)
+ $('noMatches').hidden=!rows.length||Array.from(rows).some(row=>!row.hidden)
+}
+$('search').oninput=filterFolders
 async function refresh(){
  const ticket=++seq
  try{
@@ -145,8 +155,11 @@ async function refresh(){
  row.append(el('span',!f.enabled?'II':f.last_error?'!':'⇄','icon'),info,
  button(f.enabled?'Pause':'Resume',async()=>{await api(url+'/toggle',{enabled:!f.enabled});await refresh()}),
  button('Unlink',async()=>{if(confirm('Stop syncing '+f.name+'? Files on this device and Drive will stay in place.')){await api(url,undefined,'DELETE');await refresh()}}))
+ row.dataset.search=[f.name,f.local_path,f.drive_folder_name].join(' ').toLowerCase()
  $('folders').append(row)
  }
+ $('search').hidden=!fs.length
+ filterFolders()
  $('activity').replaceChildren()
  if(!s.recent_events?.length)$('activity').append(el('p','Transfers will appear here.','meta'))
  for(const e of s.recent_events||[]){

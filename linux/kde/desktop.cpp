@@ -37,6 +37,7 @@ static QLabel *label(const QString &text, int extra = 0) {
 class Window : public QWidget {
     enum View { Drive, Saved, Offline, Folders };
     QListWidget *nav = new QListWidget;
+    QLineEdit *search = new QLineEdit;
     QTreeWidget *files = new QTreeWidget;
     QLabel *title = label("", 4), *hint = label(""), *message = label("");
     QLabel *empty = label(""), *art = label(""), *intro = label("", 5);
@@ -214,6 +215,27 @@ class Window : public QWidget {
         account->setEnabled(!signedIn);
         back->setVisible(view()==Drive && stack.size()>1);
     }
+    void filterFiles() {
+        auto query = search->text().trimmed();
+        QTreeWidgetItem *first = nullptr;
+        int matches = 0;
+        for (int i = 0; i < files->topLevelItemCount(); ++i) {
+            auto row = files->topLevelItem(i);
+            auto obj = row->data(0, Qt::UserRole).toJsonObject();
+            bool match = row->text(0).contains(query, Qt::CaseInsensitive) ||
+                field(obj, "drive_folder_name").contains(query, Qt::CaseInsensitive);
+            row->setHidden(!match);
+            if (match) {
+                if (!first) first = row;
+                ++matches;
+            }
+        }
+        if (!files->currentItem() || files->currentItem()->isHidden())
+            files->setCurrentItem(first);
+        results->setText(query.isEmpty() ? QString() : QString("%1 matches").arg(matches));
+        actions();
+    }
+    QLabel *results = label("");
     void fill(QJsonArray items) {
         files->clear();
         qint64 space = 0;
@@ -243,12 +265,15 @@ class Window : public QWidget {
         content->setCurrentIndex(count ? 0 : 1);
         message->setText(QString::number(count) + (count==1 ? " item" : " items") +
                          (view()==Offline ? " · " + bytes(space) + " on disk" : ""));
-        if (count) files->setCurrentItem(files->topLevelItem(0));
+        search->setVisible(count > 0);
+        filterFiles();
         actions();
     }
     void reload() {
         if (job) return;
         files->clear();
+        search->hide();
+        search->clear();
         actions();
         content->setCurrentIndex(1);
         bool needsAuth = !signedIn && (view()==Drive || view()==Folders);
@@ -485,6 +510,16 @@ public:
         head->addWidget(title,1);
         button("view-refresh","Refresh",head,[this]{status();});
         right->addWidget(hint);
+        auto findBar = new QHBoxLayout;
+        right->addLayout(findBar);
+        findBar->addWidget(search, 1);
+        findBar->addWidget(results);
+        search->setPlaceholderText("Search this view");
+        search->setClearButtonEnabled(true);
+        search->hide();
+        connect(search, &QLineEdit::textChanged, this, [this]{ filterFiles(); });
+        auto find = new QShortcut(QKeySequence::Find, this);
+        connect(find, &QShortcut::activated, this, [this]{ search->setFocus(); search->selectAll(); });
         right->addWidget(content,1);
         files->setRootIsDecorated(false);
         files->setHeaderLabels({"Name","Status","Size"});

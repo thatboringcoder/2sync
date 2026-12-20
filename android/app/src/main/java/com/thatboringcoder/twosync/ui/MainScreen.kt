@@ -10,6 +10,17 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.thatboringcoder.twosync.sync.FolderBrowser
+import com.thatboringcoder.twosync.sync.LocalMatch
+import com.thatboringcoder.twosync.sync.SearchResults
+import com.thatboringcoder.twosync.sync.searchLocal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -140,8 +151,13 @@ fun MainScreen(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri: Uri? ->
         if (uri != null) {
-            pendingTreeUri = uri
-            customDriveName = ""
+            val existing = state.folders.find { it.config.localUri == uri.toString() }
+            if (existing != null && !existing.config.localOnly) {
+                viewModel.openFolderBrowser(existing.config)
+            } else {
+                pendingTreeUri = uri
+                customDriveName = ""
+            }
         }
     }
 
@@ -154,13 +170,13 @@ fun MainScreen(
         val isFolderSyncing = state.folders.any { it.config.id == activeBrowserFolder.id && it.syncing }
         FolderBrowserScreen(
             browser = state.browser,
-            canSync = state.isSignedIn && activeBrowserFolder.enabled,
+            canSync = state.canSync && activeBrowserFolder.enabled,
             isFolderSyncing = isFolderSyncing,
             onNavigateUp = { viewModel.navigateUpInBrowser() },
             onOpenItem = { viewModel.openBrowsedItem(it) },
             onOpenExternally = { viewModel.openEditingFileExternally() },
             onUpdateText = { viewModel.updateEditorText(it) },
-            onSaveAndSync = { viewModel.saveEditorAndSync() },
+            onSaveAndSync = { viewModel.saveEditorAndSync(it) },
             onCloseEditor = { viewModel.closeEditor() },
             onCreateFile = { viewModel.createNewFile(it) },
             onDeleteItem = { viewModel.deleteBrowsedFile(it) },
@@ -250,10 +266,10 @@ fun MainScreen(
                         fontSize = 30.sp, letterSpacing = (-1).sp,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
                     )
-                    if (selectedTab == 0 && state.isSignedIn && state.folders.isNotEmpty()) {
+                    if (selectedTab == 0 && state.folders.isNotEmpty()) {
                         TextButton(onClick = { folderPickerLauncher.launch(null) }) {
                             Icon(Icons.Rounded.Add, null)
-                            Text("Link folder")
+                            Text("Add folder")
                         }
                     }
                 }
@@ -275,6 +291,11 @@ fun MainScreen(
                                 onSignIn = onLaunchGoogleSignIn,
                                 onSyncAll = { viewModel.syncAllNow() },
                                 onPickFolder = { folderPickerLauncher.launch(null) },
+                                onPair = {
+                                    customDriveName = ""
+                                    pendingTreeUri = Uri.parse(it.config.localUri)
+                                },
+                                onMatch = viewModel::openMatch,
                                 onOpenFolder = { viewModel.openFolderBrowser(it.config) },
                                 onSyncFolder = { viewModel.syncSingleFolder(it) },
                                 onToggleFolder = { id, enabled -> viewModel.toggleFolder(id, enabled) },
@@ -312,12 +333,20 @@ fun MainScreen(
             containerColor = Raised,
             shape = RoundedCornerShape(26.dp),
             title = {
-                Text("Pair with Google Drive", style = MaterialTheme.typography.titleLarge)
+                Text("Add folder", style = MaterialTheme.typography.titleLarge)
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = {
+                        pendingTreeUri?.let { viewModel.addFolderFromTreeUri(it, "", localOnly = true) }
+                        pendingTreeUri = null
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Keep on this device only") }
+                    Text("Browse, search and edit without syncing to Drive.", color = MutedText)
+                    if (!state.isSignedIn) return@Column
+                    HorizontalDivider(color = Rule)
+                    Text("Sync with Google Drive", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Choose a folder in My Drive/2sync. Changes and deletions sync both ways.",
+                        "Choose a matching Drive folder. Files download to your phone for offline use. Changes and deletions sync both ways.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText
                     )
@@ -343,7 +372,7 @@ fun MainScreen(
                     OutlinedTextField(
                         value = customDriveName,
                         onValueChange = { customDriveName = it },
-                        label = { Text("Drive subfolder under 2sync/") },
+                        label = { Text("Drive folder in My Drive / 2sync") },
                         placeholder = { Text("e.g. notes, documents, photos") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -352,7 +381,7 @@ fun MainScreen(
                 }
             },
             confirmButton = {
-                Button(
+                if (state.isSignedIn) Button(
                     onClick = {
                         val uri = pendingTreeUri
                         pendingTreeUri = null
@@ -362,7 +391,7 @@ fun MainScreen(
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Link and sync")
+                    Text(if (state.networkReady) "Link and sync" else "Link for next sync")
                 }
             },
             dismissButton = {
@@ -380,10 +409,10 @@ fun MainScreen(
             onDismissRequest = { folderToUnlink = null },
             containerColor = Raised,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Unlink \"${unlinkTarget.config.name}\"?") },
+            title = { Text(if (unlinkTarget.config.localOnly) "Remove folder from Miralier?" else "Unlink \"${unlinkTarget.config.name}\"?") },
             text = {
                 Text(
-                    "Miralier will stop syncing this folder. None of your files on your phone or Google Drive will be deleted.",
+                    if (unlinkTarget.config.localOnly) "Files stay on this device." else "Miralier will stop syncing this folder. None of your files on your phone or Google Drive will be deleted.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedText
                 )
@@ -400,7 +429,7 @@ fun MainScreen(
                     ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Unlink", fontWeight = FontWeight.SemiBold)
+                    Text(if (unlinkTarget.config.localOnly) "Remove" else "Unlink", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -461,6 +490,8 @@ private fun SyncTabContent(
     onSignIn: () -> Unit,
     onSyncAll: () -> Unit,
     onPickFolder: () -> Unit,
+    onPair: (FolderUiItem) -> Unit,
+    onMatch: (LocalMatch) -> Unit,
     onOpenFolder: (FolderUiItem) -> Unit,
     onSyncFolder: (String) -> Unit,
     onToggleFolder: (String, Boolean) -> Unit,
@@ -474,98 +505,121 @@ private fun SyncTabContent(
     val signedOut = !state.isSignedIn
     val empty = state.folders.isEmpty()
     val accent = MaterialTheme.colorScheme.primary
-    val title = when {
-        signedOut -> "Connect Drive"
-        empty -> "Choose a folder"
-        syncing -> "Syncing…"
+    var query by rememberSaveable { mutableStateOf("") }
+    val term = query.trim()
+    val roots = state.folders.map { it.config }
+    val context = LocalContext.current
+    val results by produceState<SearchResults?>(null, term, roots) {
+        value = null
+        if (term.isNotEmpty()) {
+            delay(250)
+            value = withContext(Dispatchers.IO) {
+                searchLocal(roots, term) { folder, parent ->
+                    FolderBrowser.listChildren(context, Uri.parse(folder.localUri),
+                        parent?.let { Uri.parse(it.uriString) }, parent?.relPath.orEmpty())
+                }
+            }
+        }
+    }
+    BackHandler(enabled = query.isNotEmpty()) { query = "" }
+    val visible = state.folders.filter {
+        it.config.name.contains(term, true) || it.config.driveFolderName.contains(term, true)
+    }
+    val status = when {
+        roots.all { it.localOnly } -> "Local files · No Drive sync"
+        signedOut -> "Sign in to sync with Drive"
+        !state.online -> "Offline · Changes stay on this device"
+        !state.networkReady -> "Waiting for Wi-Fi"
+        syncing -> "Syncing with Google Drive…"
         active.isEmpty() -> "Sync paused"
-        problem -> "Check folders"
-        else -> "Auto sync on"
+        problem -> "Some folders need attention"
+        else -> "Auto sync · Every ${state.syncIntervalMinutes} min"
     }
-    val detail = when {
-        signedOut -> "Sign in with the same Google account you use on your computer."
-        empty -> "Link a folder you already use. Files stay where they are."
-        active.isEmpty() -> "Open a folder menu to resume."
-        else -> buildString {
-            append("${active.size} active  ·  ${active.sumOf { it.fileCount }} files")
-            if (state.wifiOnly) append("  ·  Wi-Fi only")
-        }
-    }
-
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
-    ) {
-        item {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(Panel).padding(20.dp)
-            ) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    TransferRoute(
-                        when {
-                            signedOut || empty -> RouteState.Setup
-                            problem -> RouteState.Failed
-                            syncing -> RouteState.InFlight
-                            active.isEmpty() -> RouteState.Paused
-                            else -> RouteState.Idle
-                        }, accent
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AnimatedContent(
-                        targetState = title, modifier = Modifier.weight(1f), label = "Sync status",
-                        transitionSpec = {
-                            (slideInVertically(tween(215)) { it / 2 } + fadeIn(tween(180)))
-                                .togetherWith(slideOutVertically(tween(145)) { -it / 2 } + fadeOut(tween(110)))
-                        }
-                    ) { label -> Text(label, style = MaterialTheme.typography.headlineMedium) }
-                    if (!signedOut && active.isNotEmpty()) {
-                        IconButton(onClick = onSyncAll, enabled = !syncing) {
-                            Icon(Icons.Rounded.Sync, "Sync all folders", tint = accent)
-                        }
-                    }
-                }
-                Text(detail, color = MutedText, style = MaterialTheme.typography.bodyMedium)
-                if (signedOut || empty) {
-                    Spacer(Modifier.height(18.dp))
-                    Button(onClick = if (signedOut) onSignIn else onPickFolder) {
-                        Text(if (signedOut) "Sign in with Google" else "Link folder")
-                    }
-                }
-            }
-        }
-        state.statusBanner?.let { message ->
-            item { Text(message, color = AmberWarn, modifier = Modifier.padding(top = 12.dp)) }
-        }
-        val release = state.ota.availableRelease
-        if (release != null && !state.ota.bannerDismissed) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onOpenOta, modifier = Modifier.weight(1f)) {
-                        Text("Update to ${release.versionName}")
-                    }
-                    IconButton(onClick = onDismissOtaBanner) { Icon(Icons.Rounded.Close, "Dismiss update") }
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         if (!empty) {
-            item {
-                Text(
-                    state.deviceName, color = MutedText,
-                    fontFamily = FontFamily.Monospace, fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 26.dp, bottom = 10.dp)
-                )
-                HorizontalDivider(color = Rule)
-            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text("Search files and folders") },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Close, "Clear search")
+                    }
+                }
+            )
         }
-        items(state.folders, key = { it.config.id }) { folder ->
-            FolderLine(folder, state.isSignedIn && !syncing,
-                onOpen = { onOpenFolder(folder) },
-                onSync = { onSyncFolder(folder.config.id) },
-                onToggle = { onToggleFolder(folder.config.id, !folder.config.enabled) },
-                onUnlink = { onRequestUnlink(folder) })
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+            if (empty) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TransferRoute(RouteState.Setup, accent)
+                        Text("Your files, available offline", style = MaterialTheme.typography.titleLarge)
+                        Text("Add a folder from your phone to browse, search and edit files offline. You can link it to Google Drive later.", color = MutedText)
+                        Button(onClick = onPickFolder) { Text("Add folder") }
+                        if (signedOut) TextButton(onClick = onSignIn) { Text("Sign in with Google") }
+                    }
+                }
+            } else if (term.isEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("On this device", style = MaterialTheme.typography.titleMedium)
+                            Text(status, color = if (problem) AmberWarn else MutedText,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (signedOut) TextButton(onClick = onSignIn) { Text("Sign in") }
+                        else if (active.isNotEmpty()) IconButton(onClick = onSyncAll, enabled = state.canSync && !syncing) {
+                            Icon(Icons.Rounded.Sync, "Sync all folders")
+                        }
+                    }
+                    if (syncing) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else HorizontalDivider(color = Rule)
+                }
+            }
+            state.statusBanner?.let { message ->
+                item { Text(message, color = AmberWarn, modifier = Modifier.padding(top = 12.dp)) }
+            }
+            val release = state.ota.availableRelease
+            if (release != null && !state.ota.bannerDismissed) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onOpenOta, modifier = Modifier.weight(1f)) {
+                            Text("Update to ${release.versionName}")
+                        }
+                        IconButton(onClick = onDismissOtaBanner) { Icon(Icons.Rounded.Close, "Dismiss update") }
+                    }
+                }
+            }
+            items(visible, key = { it.config.id }) { folder ->
+                FolderLine(folder, state.canSync && !syncing,
+                    onOpen = { onOpenFolder(folder) },
+                    onSync = { onSyncFolder(folder.config.id) },
+                    onToggle = {
+                        if (folder.config.localOnly) {
+                            if (signedOut) onSignIn() else onPair(folder)
+                        } else onToggleFolder(folder.config.id, !folder.config.enabled)
+                    },
+                    onUnlink = { onRequestUnlink(folder) })
+            }
+            if (term.isNotEmpty() && !empty) {
+                val found = results
+                item {
+                    if (found == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    else {
+                        if (found.incomplete) Text("Some folders could not be read.", color = AmberWarn)
+                        if (found.limited) Text("Showing the first 100 results. Try a more specific name.", color = MutedText)
+                        if (visible.isEmpty() && found.matches.isEmpty()) Text("No matches on this device", color = MutedText)
+                    }
+                }
+                items(found?.matches.orEmpty()) { match ->
+                    BrowsedItemRow(match.item, onClick = { onMatch(match) },
+                        location = listOf(match.folder.name, match.item.relPath.substringBeforeLast('/', ""))
+                            .filter { it.isNotBlank() }.joinToString(" / "))
+                }
+            }
         }
     }
 }
@@ -581,10 +635,10 @@ private fun FolderLine(
     val error = folder.lastError?.takeIf { config.enabled && it.isNotBlank() }
     val touch = remember { MutableInteractionSource() }
     val tilt = animateFloatAsState(
-        if (config.enabled) 0f else -12f, spring(.54f, 460f), label = "Folder at rest"
+        if (config.enabled || config.localOnly) 0f else -12f, spring(.54f, 460f), label = "Folder at rest"
     )
     val tint by animateColorAsState(when {
-        !config.enabled -> SubtleText
+        !config.enabled && !config.localOnly -> SubtleText
         error != null -> CoralErr
         else -> MaterialTheme.colorScheme.primary
     }, label = "Folder color")
@@ -599,13 +653,14 @@ private fun FolderLine(
             else Icon(Icons.Rounded.Folder, null, Modifier.size(28.dp).graphicsLayer { rotationZ = tilt.value }, tint = tint)
             Column {
                 Text(config.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val count = if (folder.fileCount == 1) "1 file" else "${folder.fileCount} files"
+                val count = if (folder.fileCount == 1) "1 synced item" else "${folder.fileCount} synced items"
                 val status = when {
                     !config.enabled -> "Paused"
                     busy -> "Syncing…"
+                    folder.fileCount == 0 -> "Linked"
                     else -> count
                 }
-                Text("$status  ·  2sync/${config.driveFolderName}", style = MaterialTheme.typography.bodyMedium,
+                Text(if (config.localOnly) "On this device only" else "$status  ·  Drive / ${config.driveFolderName}", style = MaterialTheme.typography.bodyMedium,
                     color = MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (error != null) Text(error, color = CoralErr, style = MaterialTheme.typography.bodyMedium)
             }
@@ -615,13 +670,13 @@ private fun FolderLine(
                 Icon(Icons.Rounded.MoreVert, "Actions for ${config.name}", tint = MutedText)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text("Sync now") }, enabled = canSync && config.enabled,
+                if (!config.localOnly) DropdownMenuItem(text = { Text("Sync now") }, enabled = canSync && config.enabled,
                     leadingIcon = { Icon(Icons.Rounded.Sync, null) },
                     onClick = { expanded = false; onSync() })
-                DropdownMenuItem(text = { Text(if (config.enabled) "Pause" else "Resume") }, enabled = !busy,
+                DropdownMenuItem(text = { Text(if (config.localOnly) "Link to Google Drive" else if (config.enabled) "Pause" else "Resume") }, enabled = !busy,
                     leadingIcon = { Icon(if (config.enabled) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) },
                     onClick = { expanded = false; onToggle() })
-                DropdownMenuItem(text = { Text("Unlink", color = CoralErr) }, enabled = !busy,
+                DropdownMenuItem(text = { Text(if (config.localOnly) "Remove from list" else "Unlink", color = CoralErr) }, enabled = !busy,
                     leadingIcon = { Icon(Icons.Rounded.LinkOff, null, tint = CoralErr) },
                     onClick = { expanded = false; onUnlink() })
             }
@@ -1016,7 +1071,7 @@ private fun OtaUpdateCard(
                         )
                     }
                     Column {
-                        Text("App updates", style = MaterialTheme.typography.titleMedium, color = Paper)
+                        Text("Miralier updates", style = MaterialTheme.typography.titleMedium, color = Paper)
                         Text(
                             "Version ${ota.currentVersion}",
                             style = MaterialTheme.typography.labelMedium,

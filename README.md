@@ -24,7 +24,7 @@ Start with a folder called **Notes** and one disposable text file. Use the same 
 #### On Android
 
 1. Install **2sync.apk** from the [Android releases](https://github.com/thatboringcoder/2sync/releases). Android may ask you to allow installs from that source. Sign in with the same account.
-2. Tap **Link folder** and grant access to an empty local folder. Under **On Google Drive**, select **Notes** and tap **Link and sync**.
+2. Tap **Add folder** and grant access to an empty local folder. Under **On Google Drive**, select **Notes** and tap **Link and sync**.
 3. Open the file, add a line and save. Run **Sync now** on Android, then Linux. Check the new line on your computer before adding more folders.
 
 <details>
@@ -32,6 +32,12 @@ Start with a folder called **Notes** and one disposable text file. Use the same 
 
 The old signing key was lost. Finish pending syncs, back up local files separately and record your folder pairs and settings. Confirm a release from 1.3.0 onward is available before uninstalling. Uninstalling clears app data. Install the newer APK and grant folder access again. Later releases signed with that same key can update in place.
 </details>
+
+### Search and offline access
+
+In Android **Folders**, tap **Add folder**, choose a folder in phone storage and select **Keep on this device only**. You can browse, search and edit text without signing in. To sync later, sign in and pick **Link to Google Drive** from the folder menu. Changes to linked files sync on the next successful run.
+
+Search from **Folders** to find names across all added folders and subfolders. Inside a folder, tap the magnifying glass to filter that directory. The Linux dashboard searches linked folder names and paths. Press **Ctrl+F** in the Linux desktop integration to search the current view.
 
 ### Choose how you use Drive
 

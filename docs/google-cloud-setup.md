@@ -1,63 +1,37 @@
-# Google Cloud & OAuth Setup Guide
+[Miralier](../README.md) / Google sign-in
 
-2sync talks **directly** from your Linux PC and Android phone to **your own Google Drive** — there is no central server. Because of that, you need your own free Google Cloud OAuth credentials (takes ~3 minutes, $0 cost).
+# Connect your Google Drive
 
----
+On Linux, Miralier needs a **Desktop app** OAuth client to open Google’s sign-in screen and request access to your Drive. Set it up once. If your existing 2sync connection works, continue using it.
 
-## Step 1: Create a Google Cloud Project
+> Keep the downloaded JSON and tokens private. Never attach them to an issue or place them inside a synced folder.
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/).
-2. Click the project dropdown at the top-left → **New Project**.
-3. Name it `2sync` and click **Create**.
-4. Make sure `2sync` is selected in the top project dropdown.
+## Create your project
 
-## Step 2: Enable the Google Drive API
+1. Open [Google Cloud Console](https://console.cloud.google.com/), choose **New Project** and name it **Miralier**. Select that project.
+2. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and choose **Enable**.
+3. In **Google Auth Platform**, open **Branding** or **Get started**. Enter Miralier as the app name and supply support and contact emails.
+4. For a personal Gmail account, choose **External** under **Audience**. While the project is in testing, add the account you intend to sync under **Test users**.
 
-1. In the left menu, go to **APIs & Services → Library**.
-2. Search for **Google Drive API**.
-3. Click it and press **Enable**.
+## Connect Linux
 
-## Step 3: Configure OAuth Consent Screen
+1. Under **Clients**, select **Create client** and choose **Desktop app**. Give it a name such as Miralier Linux.
+2. Download the JSON file and select it in the dashboard. The default credentials location is `~/.config/2sync/credentials.json`.
+3. Sign in through your browser, review the permissions and return to the dashboard. When you can link a folder, continue with [your first sync](../README.md#your-first-sync).
 
-1. Go to **APIs & Services → OAuth consent screen** (or **Google Auth Platform → Overview**).
-2. Choose **External** (for personal Gmail accounts) and click **Create** / **Get Started**.
-3. Fill in:
-   - **App name**: `2sync`
-   - **User support email**: your email
-   - **Developer contact email**: your email
-4. Under **Audience / Test users**, click **Add Users** and add **your own Gmail address**.
-   > Keeping the app in "Testing" mode is completely fine for personal use — you never need Google's app verification!
+## Connect Android
 
-## Step 4: Create Credentials for Linux (Desktop App)
+Install the signed Android release and choose **Sign in with Google**. Use the same email as on Linux. Android uses Google Play services and the signing identity of the installed APK. Leave the desktop JSON on your computer.
 
-1. Go to **APIs & Services → Credentials** (or **Google Auth Platform → Clients**).
-2. Click **Create Credentials → OAuth client ID**.
-3. Application type: **Desktop app**.
-4. Name: `2sync-linux`.
-5. Click **Create**, then click **Download JSON**.
-6. Save the downloaded file as:
-   ```text
-   ~/.config/2sync/credentials.json
-   ```
-   *(Or you can choose the file directly in the 2sync dashboard!)*
+<a id="step-5-create-credentials-for-android"></a>
+### If you sign your own APK
 
-## Step 5: Create Credentials for Android
+Create an **Android** OAuth client in the same project. Use the package name `com.thatboringcoder.twosync` and the SHA-1 fingerprint of the certificate used to sign your build. The maintainer’s [signing instructions](maintainers.md) explain where to find it. Keep the keystore and password private. Debug and release certificates need separate registrations.
 
-Android OAuth doesn't even need a `credentials.json` file! Instead, Google verifies your app automatically by matching its **Package Name** and **SHA-1 certificate fingerprint** in your Google Cloud project.
+## Sign-in questions
 
-### 1. Get the release SHA-1
+**Google says access is blocked.** Check that the exact email you selected is a test user in the project that issued the desktop JSON. Managed accounts may also need administrator approval.
 
-Use the SHA-1 printed by `bash android/setup-signing.sh` on your own machine. Register a separate Android client for the new certificate. Never upload your keystore or password to Google Cloud.
+**I signed in last week. Why am I being asked again?** Google can expire refresh tokens after seven days for external apps in testing that request Drive access. Reconnect using the same account. See [Google’s token expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration).
 
-### 2. Add the Android OAuth Client ID in Google Cloud Console
-
-1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) (in the **same `2sync` project** you used for Linux).
-2. Click **+ Create Credentials → OAuth client ID**.
-3. Application type: **Android**.
-4. Name: `2sync-android`.
-5. **Package name**:
-   ```text
-   com.thatboringcoder.twosync
-   ```
-6. **SHA-1 certificate fingerprint**: paste the `SHA1` value from step 1.
-7. Click **Create** (you don't need to download any JSON file — Google Play Services matches the package name + SHA-1 automatically when you tap **Sign in with Google** inside the app!).
+**My own Android build fails to sign in.** Compare the installed APK’s package and certificate fingerprint with the Android OAuth client. A different signing key changes the identity Google sees.

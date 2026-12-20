@@ -1,4 +1,4 @@
-# 2sync Sync Protocol Specification
+# Miralier Sync Protocol Specification
 
 This document defines the shared sync protocol implemented by both the **Linux (Go)** and **Android (Kotlin)** clients so they can safely sync through the same Google Drive folder without stepping on each other.
 
@@ -11,7 +11,7 @@ All synced folders live under a single top-level folder in the user's Google Dri
 ```text
 My Drive/
 └── 2sync/
-    ├── default/          # Mapped to ~/2sync (Linux) and /2sync (Android)
+    ├── Notes/            # Paired with the local folders you selected
     │   ├── notes.md
     │   └── books/
     │       └── guide.pdf
@@ -20,13 +20,13 @@ My Drive/
 
 - Files are stored as **plain Google Drive files** with standard MIME types so users can inspect, preview, or edit them directly on Google Drive web/mobile.
 - Folders are standard Google Drive folders (`application/vnd.google-apps.folder`).
-- Native Google Docs/Sheets/Slides (which have no `md5Checksum` and cannot be downloaded raw without export) are **ignored** by 2sync.
+- Native Google Docs/Sheets/Slides (which have no `md5Checksum` and cannot be downloaded raw without export) are **ignored** by Miralier.
 
 ---
 
 ## 2. Local Sync State (Base Snapshot)
 
-Each device maintains a local SQLite database with one `sync_entries` table per synced folder pair:
+Each device maintains a local SQLite database with a `sync_entries` table keyed by folder pair and relative path:
 
 | Column | Type | Description |
 | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ Each device maintains a local SQLite database with one `sync_entries` table per 
   - `.git`, `.2sync`, `.DS_Store`, `Thumbs.db`, `desktop.ini`
   - Temporary/partial files: `*.tmp`, `*.part`, `*.swp`, `*.swo`, `*~`, `.~lock.*`
   - Symlinks (skipped to prevent cycles and cross-device path issues)
-- Optional per-folder `.2syncignore` file (gitignore-style glob lines) is also respected.
+- Linux also reads glob patterns from a `.2syncignore` file in the linked folder. Android uses the built-in exclusions only.
 
 ---
 
@@ -86,13 +86,13 @@ For every `rel_path` in `Base ∪ Local ∪ Remote`:
 Downloads are always written to a temporary file (`<dir>/.2sync.tmp.<random>`) and atomically renamed into place so neither the user nor the file watcher ever sees a half-written file.
 
 ### Safe Remote Deletes
-When a file is deleted locally, 2sync moves the remote file to **Google Drive Trash** (`trashed = true`) rather than permanently deleting it, so accidental deletions can always be recovered from Google Drive Trash.
+When a file is deleted locally, Miralier moves the remote file to **Google Drive Trash** (`trashed = true`) rather than permanently deleting it, so accidental deletions can always be recovered from Google Drive Trash.
 
 ---
 
 ## 5. Conflict Resolution
 
-2sync **never silently overwrites data**. When both local and remote changed with different MD5 hashes:
+Miralier **never silently overwrites data**. When both local and remote changed with different MD5 hashes:
 
 1. Rename the local file to:
    ```text

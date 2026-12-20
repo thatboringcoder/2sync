@@ -31,5 +31,5 @@ jobs:
         run: |
           gh release create "linux-$GITHUB_RUN_NUMBER" 2sync-linux-amd64 \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "2sync for Linux · $GITHUB_RUN_NUMBER" \
-            --notes "CachyOS / x86-64. Allow execution in file properties and double-click to install. Includes login sync and daily updates."
+            --title "Miralier for Linux · $GITHUB_RUN_NUMBER" \
+            --notes "2sync is now Miralier. Your existing folder links stay in place. CachyOS / x86-64. Allow execution in file properties and double-click to install. Includes login sync and daily updates."

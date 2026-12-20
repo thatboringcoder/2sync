@@ -2,7 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2sync</title>
+<title>Miralier</title>
+<link rel="icon" href="/miralier.svg">
 <style>
 *{box-sizing:border-box}
 :root{--ink:#192e2d;--paper:#f6f5ef;--line:#d9dcd2;--muted:#556764;--accent:#146553}
@@ -10,8 +11,7 @@ body{margin:0 auto;padding:0 5% 36px;max-width:1020px;background:var(--paper);co
 header,.bar,.row,footer,nav{display:flex;align-items:center;gap:12px}
 header,.bar,footer{justify-content:space-between}
 header{height:76px}
-b.brand{font-size:26px;letter-spacing:-1.5px}
-.brand span{color:var(--accent);margin-right:7px}
+.brand{width:min(154px,38vw);height:auto}
 small,footer,.meta{color:var(--muted);font-size:13px}
 button,input,.btn{font:inherit;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;padding:9px 14px;min-width:0}
 button,.btn{cursor:pointer;font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
@@ -50,7 +50,7 @@ a{color:var(--accent)}
 @media(prefers-reduced-motion:reduce){#hero.busy path.route{animation:none}}
 @media(max-width:600px){#hero{padding:22px}#hero svg{width:52%;opacity:.75}#hero small{max-width:75%}.row{gap:7px}.row .fill{min-width:65%}.row button{flex:1 0 40%}header{height:64px}nav small{max-width:110px;overflow:hidden;text-overflow:ellipsis}button{padding:8px 10px}}
 </style>
-<header><b class="brand"><span>⇄</span>2sync</b><nav><small id="device"></small><button id="settings">Settings</button></nav></header>
+<header><img class="brand" src="/wordmark.svg" alt="Miralier"><nav><small id="device"></small><button id="settings">Settings</button></nav></header>
 <section id="hero">
 <svg viewBox="0 0 420 208" aria-hidden="true">
 <defs><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe498"/><stop offset="1" stop-color="#eb835c"/></linearGradient></defs>
@@ -91,7 +91,7 @@ a{color:var(--accent)}
 <label>Local path<input id="path" placeholder="/home/you/Notes"></label>
 <div id="dirs"></div>
 <label>Drive folder name<input id="name" placeholder="Use local folder name"></label>
-<p class="meta">2sync merges files in both directions. Edits and deletions sync too. Keep a separate backup of important files.</p>
+<p class="meta">Miralier merges files in both directions. Edits and deletions sync too. Keep a separate backup of important files.</p>
 <p class="err" role="alert" id="problem"></p>
 <div class="bar"><button id="home">Home</button><button class="primary" id="link">Link and sync</button></div>
 </dialog>
@@ -110,7 +110,7 @@ async function api(path,data,method=data?'POST':'GET'){
  if(!r.ok)throw Error(json.error||'Request failed')
  if(path==='status'){
  const b=r.headers.get('X-2sync')
- $('version').textContent='2sync  /  Linux · '+b
+ $('version').textContent='Miralier  /  Linux · '+b
  $('updates').textContent=b==='dev'?'Development build. Updates are manual.':'Desktop installation includes login sync and daily updates from GitHub Releases.'
  }
  return json
@@ -134,7 +134,7 @@ async function refresh(){
  $('sync').hidden=!s.authenticated||!active.length
  $('sync').disabled=s.syncing
  $('hero').classList.toggle('busy',s.syncing)
- $('headline').textContent=!s.authenticated?'Set up 2sync':!fs.length?'Ready to link':!active.length?'Sync paused':s.syncing?'Syncing…':issues.length?'Needs attention':active.some(f=>!f.last_sync_at)?'Waiting for sync':'Up to date'
+ $('headline').textContent=!s.authenticated?'Set up Miralier':!fs.length?'Ready to link':!active.length?'Sync paused':s.syncing?'Syncing…':issues.length?'Needs attention':active.some(f=>!f.last_sync_at)?'Waiting for sync':'Up to date'
  $('summary').textContent=!s.authenticated?'Sign in once to start syncing your folders.':!fs.length?'Choose a folder you already use.':active.length+' of '+fs.length+' folders active · '+fs.reduce((n,f)=>n+f.file_count,0).toLocaleString()+' files indexed'
  $('folders').replaceChildren()
  if(!fs.length)$('folders').append(el('p','Link a folder to sync it directly with Google Drive.','empty'))

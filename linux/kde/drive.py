@@ -1,4 +1,4 @@
-"""Small, streaming Drive client for the installed 2sync daemon's account."""
+"""Small, streaming Drive client for the installed Miralier daemon's account."""
 import datetime
 import hashlib
 import http.client

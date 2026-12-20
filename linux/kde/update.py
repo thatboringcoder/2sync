@@ -1,4 +1,4 @@
-"""Update the installed native desktop from numbered 2sync KDE releases."""
+"""Update the installed native desktop from numbered Miralier KDE releases."""
 import fcntl
 import hashlib
 import io
@@ -135,7 +135,7 @@ def check():
                            check=True, stdout=subprocess.DEVNULL)
             if build(BASE/"current")!=version:
                 raise ValueError("New build did not activate.")
-        return f"Installed KDE build {version}. Reopen 2sync to use it."
+        return f"Installed KDE build {version}. Reopen Miralier to use it."
 
 
 if __name__=="__main__":

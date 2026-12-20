@@ -1,47 +1,94 @@
-# 2sync
+<p align="center"><img src="docs/android-icon.svg" alt="Miralier" width="580"></p>
 
-Two-way file and folder sync between **Linux** and **Android** using your own **Google Drive** — no third-party servers, plain readable files on Drive, and zero-config defaults.
+<h1 align="center">Folder sync for Linux and Android</h1>
+<p align="center">Keep selected folders in step through your own Google Drive.</p>
 
-## CachyOS desktop · x86-64
+<p align="center"><a href="https://github.com/thatboringcoder/2sync/releases">Downloads</a> · <a href="docs/google-cloud-setup.md">Google sign-in</a> · <a href="#questions">FAQ</a> · <a href="linux/kde/README.md">KDE guide</a></p>
 
-1. Close the old terminal instance of 2sync if it is running. Download **2sync-linux-amd64** from the newest **Linux** build in [Releases](https://github.com/thatboringcoder/2sync/releases). Linux builds are labeled pre-release to keep Android updates separate.
-2. In Dolphin, open **Properties → Permissions**, allow execution and double-click the download. This installs 2sync for your account and enables login sync and daily updates. You can delete the downloaded installer afterward.
-3. Open **2sync** from the application menu whenever you want. It uses an installed Chromium, Chrome or Brave app window when available and falls back to your default browser. Closing the window leaves sync running.
-4. Existing settings in `~/.config/2sync` carry over. On a new setup, choose your [Google OAuth desktop JSON](docs/google-cloud-setup.md), sign in, then select **Link folder**. Use the same Google account when reconnecting.
+Write a note at your desk, add a line on your phone, and find the edit in the same folder when you get back. Miralier works with the folders you already use. Files travel directly between each device and Google Drive.
 
-### Native KDE Plasma 6 app
+> [!IMPORTANT]
+> **Changes go both ways, including deletions.** Keep a separate backup. To remove a local copy safely, unlink the folder first and check your files on Drive.
 
-After installing the Linux service, download **2sync-kde-linux-amd64.zip** from the newest **KDE** build in [Releases](https://github.com/thatboringcoder/2sync/releases). Extract the ZIP and run `python3 -B install.py` from that directory. Open **2sync** from the application menu. Use **Upload folder** to copy a directory once, or **Sync this folder** in Dolphin for two-way sync. The **Updates** panel controls daily KDE updates. See the [KDE guide](linux/kde/README.md) for dependencies and offline files.
+### Your first sync
 
-### Where your data goes
+Start with a folder called **Notes** and one disposable text file. Use the same Google account on both devices.
 
-Link existing directories such as Documents or Notes. 2sync watches each in place and checks Drive every 30 seconds by default. There is no second local sync tree. Downloads temporarily need room for the changed file. Changes on your phone download into the linked folder. Conflicting edits can produce a separate conflict file. **Deletions propagate both ways.** Unlinking keeps files on both sides. Pause before unmounting removable storage, especially if the mount point stays visible as an empty directory.
+#### On Linux
 
-The app keeps an index, recent events, settings and OAuth tokens in its configuration directory. The binary lives at `~/.local/bin/2sync`. The installer manages the matching launcher and the 2sync user units, replacing earlier versions of those files. Requires systemd user services and a desktop session.
+1. [Set up Google sign-in](docs/google-cloud-setup.md) and download your Desktop app JSON. If you already have a working connection, keep it.
+2. On an x86-64 systemd desktop such as CachyOS, close any old terminal instance. Download **2sync-linux-amd64** from the newest [Linux release](https://github.com/thatboringcoder/2sync/releases). Linux builds appear under pre-releases.
+3. In Dolphin, open **Properties → Permissions**, allow execution, then double-click the file. Open Miralier from the application menu. The dashboard uses Chromium, Chrome, Brave or your default browser.
+4. Choose the JSON file, sign in and select **Link folder**. Choose **Notes**. Wait for the file to appear in `My Drive/2sync/Notes`.
 
-### Updates and development
+#### On Android
 
-Linux changes on main run tests and publish a numbered build through GitHub Actions. The user timer checks GitHub Releases daily, verifies the asset against GitHub's SHA-256 digest and replaces the binary atomically before restarting the service. This trusts the repository and its release workflow. Disable **2sync-update.timer** in your user service manager to opt out. Disable **2sync.service** there to stop login sync.
+1. Install **2sync.apk** from the [Android releases](https://github.com/thatboringcoder/2sync/releases). Android may ask you to allow installs from that source. Sign in with the same account.
+2. Tap **Link folder** and grant access to an empty local folder. Under **On Google Drive**, select **Notes** and tap **Link and sync**.
+3. Open the file, add a line and save. Run **Sync now** on Android, then Linux. Check the new line on your computer before adding more folders.
 
-For development, run `go test ./...` then `go run ./cmd/2sync serve` from `linux/` and open http://127.0.0.1:8384. Development builds do not install themselves automatically.
+<details>
+<summary><strong>Upgrading from Android 1.2.0 or earlier?</strong></summary>
 
-## Quick Start (Android)
+The old signing key was lost. Finish pending syncs, back up local files separately and record your folder pairs and settings. Confirm a release from 1.3.0 onward is available before uninstalling. Uninstalling clears app data. Install the newer APK and grant folder access again. Later releases signed with that same key can update in place.
+</details>
 
-![2sync adaptive and themed launcher icons](docs/android-icon.svg)
+### Choose how you use Drive
 
-Open **Folders** to browse linked files. Tap the menu beside a folder to sync, pause, resume or unlink it. **Activity** groups transfers by date. **Settings** contains your account, network preferences and app updates.
+| I want to… | What to do |
+| --- | --- |
+| Keep files up to date on both devices | Link the same Drive folder on each device. |
+| Save phone storage | Link only the folders you need. Keep large collections in separate top-level folders. |
+| Stop syncing temporarily | Open the folder menu and choose **Pause**. Choose **Resume** when ready. |
+| Copy a directory once | In [KDE](linux/kde/README.md), choose **Upload folder**. The copy goes to `My Drive/2sync Downloads`. |
+| Read a Drive file offline in Dolphin | Choose **Make available offline** on a shortcut. The copy is a read-only snapshot. |
 
-Download **2sync.apk** from [Android releases](https://github.com/thatboringcoder/2sync/releases) starting with v1.3.0. Allow Android to install the APK and sign in using the same Google account as on Linux. Pair each phone folder with its existing Drive folder. Verify one folder first.
+## Questions
 
-**Migrating from 1.2.0 or earlier** — the old signing key was lost. Finish pending syncs, back up local files separately and record folder pairings and settings. Wait for the new release before uninstalling. After uninstalling, install the new APK and grant folder access again. Uninstalling clears app data. Future releases signed with the same new key can update in place.
+<details>
+<summary><strong>Does my phone download everything?</strong></summary>
 
-## Android release setup for the maintainer
+Only folders linked on that phone sync. Inside each linked folder, eligible files and subfolders download automatically. Android has no per-subfolder exclusion switch or on-demand mode. For example, put Photos beside Notes and link only Notes. Putting Photos inside Notes would include it.
+</details>
 
-On CachyOS, install a JDK and GitHub CLI if needed with `sudo pacman -S --needed jdk17-openjdk github-cli`. From a current checkout run `bash android/setup-signing.sh`. You can also download the script separately and run it with Bash.
+<details>
+<summary><strong>How do I free space without deleting files from Drive?</strong></summary>
 
-1. Save the password in a password manager. Back up `~/.local/share/2sync-signing/2sync.p12` on separate storage. Restore this file before rerunning on a new laptop.
-2. Register the printed SHA-1 with [Google Cloud](docs/google-cloud-setup.md#step-5-create-credentials-for-android). Leave the desktop credentials alone.
-3. Confirm the prompt to store the encrypted keystore and its password in separate GitHub Actions secrets, register the SHA-256 certificate fingerprint and start a public release. Only allow trusted maintainers to change workflows or push to main. A workflow with access to both secrets can use the signing key.
-4. For later releases increase both versionCode and versionName in android/app/build.gradle.kts on main. The Android release workflow builds, signs, verifies and publishes new versions. Without a registered fingerprint it only tests signing with a disposable key. Existing versions are left untouched. Android still prompts before installing an update.
+Let transfers finish. On Android, open **Folders → ⋮ → Unlink**. Check the Drive copy before deleting anything locally. Pausing alone is temporary. Changes may propagate when you resume.
+</details>
 
-Debug builds use a different certificate. Keep them on a separate test device or emulator.
+<details>
+<summary><strong>Why do I still see 2sync?</strong></summary>
+
+Miralier was previously called 2sync. Existing releases, download filenames, the repository, Linux services and storage paths retain the old name. Keep the Drive folder and configuration directory in place.
+</details>
+
+<details>
+<summary><strong>My file hasn't appeared. What should I check?</strong></summary>
+
+Confirm the account and Drive folder match. Check both devices are online, the folder is active and Android's Wi-Fi settings allow a transfer. Choose **Sync now** where you made the edit, then on the other device. Check **Activity** for errors. Linux normally checks Drive every 30 seconds. Android background timing depends on your settings and the system scheduler.
+</details>
+
+<details>
+<summary><strong>What if I edit the same file twice?</strong></summary>
+
+If both devices change a file before syncing, Miralier can save a conflict copy. Compare both versions and keep the changes you need before deleting either.
+</details>
+
+<details>
+<summary><strong>What stays on my computer?</strong></summary>
+
+Linux uses the linked folders in place. Leave enough space for a temporary copy of a file during download. Settings, OAuth tokens, recent events and the sync index live under `~/.config/2sync` by default. Protect that directory and keep it outside synced folders. Pause sync before unmounting a removable drive.
+</details>
+
+<details>
+<summary><strong>Can I turn off automatic updates?</strong></summary>
+
+Linux checks GitHub Releases daily. Disable `2sync-update.timer` in the systemd user service manager to opt out. The separate `2sync.service` runs folder sync at login. KDE has an independent **Updates** panel. On Android, use **Settings** to check for updates and confirm installation.
+</details>
+
+---
+
+[Build and release](docs/maintainers.md) · [Sync protocol](docs/protocol.md) · [Report a problem](https://github.com/thatboringcoder/2sync/issues)
+
+Miralier’s lettering uses [Allura](https://github.com/googlefonts/allura) by the Allura Project Authors, with a custom gold flourish.

@@ -30,8 +30,8 @@ MimeType={mimes};
 X-KDE-Protocol=file
 X-KDE-MaxNumberOfUrls=1
 X-KDE-Priority=TopLevel
-X-KDE-Submenu=2sync
-Icon=folder-sync
+X-KDE-Submenu=Miralier
+Icon=miralier
 Actions={';'.join(a[0] for a in actions)};
 """
     if exclude:
@@ -49,7 +49,7 @@ Exec={quoted} {cmd}
 entries = {
     units/"2sync-kde-update.service": f"""[Unit]
 {marker}
-Description=Update 2sync for KDE
+Description=Update Miralier for KDE
 
 [Service]
 Type=oneshot
@@ -59,7 +59,7 @@ UMask=0077
 """,
     units/update.TIMER: f"""[Unit]
 {marker}
-Description=Check for 2sync KDE releases daily
+Description=Check for Miralier KDE releases daily
 
 [Timer]
 OnCalendar=daily
@@ -72,12 +72,12 @@ WantedBy=timers.target
     desktop: f"""[Desktop Entry]
 {marker}
 Type=Application
-Name=2sync
+Name=Miralier
 GenericName=Google Drive sync
 Comment=Stream Drive files, keep offline copies and sync folders
 Categories=Utility;FileTools;
 Terminal=false
-Icon=folder-sync
+Icon=miralier
 Exec={quoted}
 Actions=saveLink;library;
 
@@ -87,14 +87,14 @@ Icon=insert-link
 Exec={quoted} --url
 
 [Desktop Action library]
-Name=Open 2sync Drive
+Name=Open Miralier Drive
 Icon=folder-remote
 Exec=dolphin "{Path.home()}/2sync Drive"
 """,
     apps/"2sync-link.desktop": f"""[Desktop Entry]
 {marker}
 Type=Application
-Name=2sync Drive file
+Name=Miralier Drive file
 Exec={quoted} --open %f
 Icon=folder-remote
 NoDisplay=true
@@ -105,7 +105,7 @@ MimeType={kind};
         ("uploadFolder","Upload folder to Drive…","folder-upload","--upload-folder %f"),
         ("sync","Sync this folder","folder-sync","--sync %f"),
         ("url","Save link to Drive…","insert-link","--url"),
-        ("app","Open 2sync","folder-remote","")]),
+        ("app","Open Miralier","miralier","")]),
     menu/"2sync-file.desktop": service("application/octet-stream",[
         ("send","Upload a copy to Drive","go-up","--upload %f")],exclude=kind),
     menu/"2sync-drive.desktop": service(kind,[
@@ -116,7 +116,7 @@ MimeType={kind};
 <!-- {marker} -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="{kind}">
-    <comment>2sync Drive shortcut</comment>
+    <comment>Miralier Drive shortcut</comment>
     <icon name="folder-remote"/>
     <glob pattern="*.2sync"/>
   </mime-type>
@@ -146,7 +146,7 @@ def switch(directory):
 def install(upgrade=False):
     first = not (units/update.TIMER).exists()
     if not (Path.home()/".local/bin/2sync").is_file():
-        raise SystemExit("Install the 2sync Linux daemon first.")
+        raise SystemExit("Install the Miralier Linux daemon first.")
     for path in entries:
         if path != desktop and path.exists() and not managed(path):
             raise SystemExit(f"Another application owns {path}")

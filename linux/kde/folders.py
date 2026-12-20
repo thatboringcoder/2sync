@@ -63,7 +63,7 @@ def upload(client, root, hidden, report):
     root = root.resolve(strict=True)
     config = drive.CONFIG.resolve()
     if root.is_relative_to(config) or config.is_relative_to(root):
-        raise ValueError("Select a folder that does not contain 2sync account settings.")
+        raise ValueError("Select a folder that does not contain Miralier account settings.")
     dirs, files, skipped = scan(root, hidden)
     if not files and len(dirs)==1 and skipped:
         raise ValueError("This folder only contains excluded items.")

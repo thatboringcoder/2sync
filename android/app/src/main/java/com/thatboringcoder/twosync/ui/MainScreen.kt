@@ -1,5 +1,7 @@
 package com.thatboringcoder.twosync.ui
 
+import androidx.compose.ui.res.painterResource
+import com.thatboringcoder.twosync.R
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.MoreVert
@@ -235,7 +237,15 @@ fun MainScreen(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
+                    if (selectedTab == 0) {
+                        Icon(
+                            painter = painterResource(R.drawable.miralier_wordmark),
+                            contentDescription = "Miralier",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.width(156.dp).height(38.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                    } else Text(
                         listOf("Folders", "Activity", "Settings")[selectedTab],
                         fontSize = 30.sp, letterSpacing = (-1).sp,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
@@ -373,7 +383,7 @@ fun MainScreen(
             title = { Text("Unlink \"${unlinkTarget.config.name}\"?") },
             text = {
                 Text(
-                    "2sync will stop syncing this folder. None of your files on your phone or Google Drive will be deleted.",
+                    "Miralier will stop syncing this folder. None of your files on your phone or Google Drive will be deleted.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedText
                 )

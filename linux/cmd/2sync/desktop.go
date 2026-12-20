@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/thatboringcoder/2sync/linux/internal/config"
+	"github.com/thatboringcoder/2sync/linux/internal/web"
 )
 
 // Linux releases have their own monotonically increasing GitHub Actions build number.
@@ -23,7 +24,7 @@ const assetName = "2sync-linux-amd64"
 const releases = "https://api.github.com/repos/thatboringcoder/2sync/releases"
 
 const service = `[Unit]
-Description=2sync in-place folder sync
+Description=Miralier in-place folder sync
 
 [Service]
 ExecStart=%h/.local/bin/2sync serve
@@ -35,7 +36,7 @@ UMask=0077
 WantedBy=default.target
 `
 const timer = `[Unit]
-Description=Check for 2sync updates daily
+Description=Check for Miralier updates daily
 
 [Timer]
 OnStartupSec=10min
@@ -47,7 +48,7 @@ Persistent=true
 WantedBy=timers.target
 `
 const updater = `[Unit]
-Description=Update 2sync from GitHub Releases
+Description=Update Miralier from GitHub Releases
 
 [Service]
 Type=oneshot
@@ -83,12 +84,23 @@ func install(home, src string) error {
 			return err
 		}
 	}
+	icon, err := web.LauncherIcon()
+	if err != nil {
+		return err
+	}
+	iconDir := filepath.Join(data, "icons/hicolor/scalable/apps")
+	if err := os.MkdirAll(iconDir, 0755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(iconDir, "miralier.svg"), icon, 0644); err != nil {
+		return err
+	}
 	unit := filepath.Join(cfg, "systemd/user")
 	launcher := `[Desktop Entry]
 Type=Application
-Name=2sync
+Name=Miralier
 Comment=Sync existing folders with Google Drive
-Icon=folder-sync
+Icon=miralier
 Terminal=false
 Categories=Utility;FileTools;
 Exec="` + strings.NewReplacer("%", "%%", `"`, `\"`, "$", `\$`, "`", "\\`").Replace(target) + `" open
@@ -139,7 +151,7 @@ func openApp(dir string) error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return fmt.Errorf("2sync could not start at %s. Close any older 2sync process and reopen the app", url)
+	return fmt.Errorf("Miralier could not start at %s. Close any older Miralier process and reopen the app", url)
 }
 
 // Stage beside the installed binary so a failed or partial download leaves it intact.

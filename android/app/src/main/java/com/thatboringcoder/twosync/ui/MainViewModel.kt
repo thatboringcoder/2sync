@@ -632,7 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     ota = it.ota.copy(
                         needsInstallPermission = true,
-                        statusMessage = "Allow \"Install unknown apps\" for 2sync, then tap Install Update again."
+                        statusMessage = "Allow \"Install unknown apps\" for Miralier, then tap Install Update again."
                     )
                 )
             }

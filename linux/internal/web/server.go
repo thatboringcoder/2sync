@@ -18,6 +18,11 @@ import (
 //go:embed static/*
 var staticFS embed.FS
 
+// LauncherIcon provides the same artwork as the dashboard favicon.
+func LauncherIcon() ([]byte, error) {
+	return staticFS.ReadFile("static/miralier.svg")
+}
+
 // Server exposes the local Syncthing-style Web UI and JSON API.
 type Server struct {
 	daemon *daemon.Daemon
@@ -39,7 +44,7 @@ func (s *Server) Handler() http.Handler {
 	addr := s.daemon.Config().ListenAddr
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != addr || (r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-2sync-Request") != "1") {
-			http.Error(w, "Local 2sync requests only", http.StatusForbidden)
+			http.Error(w, "Local Miralier requests only", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("X-2sync", s.build)

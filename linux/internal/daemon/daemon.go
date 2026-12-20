@@ -214,7 +214,7 @@ func (d *Daemon) AddFolder(localPath, name string) (config.FolderConfig, error) 
 		return config.FolderConfig{}, fmt.Errorf("%q is not an existing directory", abs)
 	}
 	if overlaps(abs, d.configDir) {
-		return config.FolderConfig{}, fmt.Errorf("choose a folder outside the 2sync configuration and its parents")
+		return config.FolderConfig{}, fmt.Errorf("choose a folder outside the Miralier configuration and its parents")
 	}
 	if name == "" {
 		name = filepath.Base(abs)
@@ -359,7 +359,7 @@ func (d *Daemon) SyncAllOnce(ctx context.Context, onlyFolderID string) []syncer.
 		d.folderSync[f.ID] = false
 		if err != nil {
 			d.lastErr[f.ID] = err.Error()
-			log.Printf("[2sync] folder %s error: %v", f.ID, err)
+			log.Printf("[Miralier] folder %s error: %v", f.ID, err)
 		} else {
 			if d.lastErr[f.ID] != "" {
 				_ = d.watcher.WatchFolder(f.ID, f.LocalPath)

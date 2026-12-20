@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "2sync"
+rootProject.name = "Miralier"
 include(":app")

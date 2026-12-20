@@ -46,7 +46,7 @@ func main() {
 			err = openApp(configDir)
 		}
 		if err != nil {
-			_ = exec.Command("notify-send", "2sync", err.Error()).Run()
+			_ = exec.Command("notify-send", "Miralier", err.Error()).Run()
 			log.Fatal(err)
 		}
 		return
@@ -58,7 +58,7 @@ func main() {
 	}
 	d, err := daemon.New(configDir)
 	if err != nil {
-		log.Fatalf("init 2sync daemon: %v", err)
+		log.Fatalf("init Miralier daemon: %v", err)
 	}
 	defer d.Close()
 
@@ -84,7 +84,7 @@ func main() {
 	addr := d.Config().ListenAddr
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil || !(host == "localhost" || net.ParseIP(host).IsLoopback()) {
-		log.Fatal("2sync requires a loopback address")
+		log.Fatal("Miralier requires a loopback address")
 	}
 	srv := &http.Server{
 		ReadHeaderTimeout: 5 * time.Second,
@@ -99,7 +99,7 @@ func main() {
 		_ = srv.Shutdown(shutCtx)
 	}()
 
-	log.Printf("2sync is running! Open http://%s in your browser.", addr)
+	log.Printf("Miralier is running! Open http://%s in your browser.", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("web server: %v", err)
 	}

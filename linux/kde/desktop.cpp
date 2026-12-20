@@ -131,7 +131,7 @@ class Window : public QWidget {
                     return;
                 }
                 auto error = field(*result,"error");
-                fail(error.isEmpty() ? "2sync could not complete this action." : error);
+                fail(error.isEmpty() ? "Miralier could not complete this action." : error);
                 return;
             }
             done(result->value("result"));
@@ -179,7 +179,7 @@ class Window : public QWidget {
                 if (cmd == "--sync") return syncPath(arg);
                 if (cmd == "--open" || cmd=="--free" || cmd=="--pin") {
                     connectBtn->hide(); guide->hide(); art->hide(); intro->hide();
-                    empty->setText("Opening 2sync Drive…");
+                    empty->setText("Opening Miralier Drive…");
                 }
                 if (cmd == "--upload") return sendFile(arg);
                 if (cmd == "--upload-folder") return sendFolder(arg);
@@ -336,7 +336,7 @@ class Window : public QWidget {
                 return;
             }
         }
-        if (confirm("Link folder to 2sync?", path + "\n\nEdits and deletions will sync both ways with Google Drive."))
+        if (confirm("Link folder to Miralier?", path + "\n\nEdits and deletions will sync both ways with Google Drive."))
             run("link",path,[this](QJsonValue){nav->setCurrentRow(Folders); status();});
         else reload();
     }
@@ -355,7 +355,7 @@ class Window : public QWidget {
         if (path.isEmpty()) return;
         QMessageBox dialog(QMessageBox::Question,"Upload folder",
             path + "\n\nCopy this folder and its subfolders to My Drive / 2sync Downloads once. "
-            "Existing folders stay intact. Links and 2sync shortcuts are skipped.",
+            "Existing folders stay intact. Links and Miralier shortcuts are skipped.",
             QMessageBox::Cancel, this);
         dialog.setTextFormat(Qt::PlainText);
         auto *hidden = new QCheckBox("Include hidden files and folders", &dialog);
@@ -381,14 +381,14 @@ class Window : public QWidget {
         run("update-info","",[this](QJsonValue v){
             Object info=v.toObject();
             QDialog dialog(this);
-            dialog.setWindowTitle("2sync updates");
+            dialog.setWindowTitle("Miralier updates");
             auto *layout=new QVBoxLayout(&dialog);
-            layout->addWidget(label(QString("2sync for KDE · Build %1").arg(info["build"].toInt()),2));
+            layout->addWidget(label(QString("Miralier for KDE · Build %1").arg(info["build"].toInt()),2));
             auto *autoUpdate=new QCheckBox("Automatically install KDE updates daily");
             autoUpdate->setChecked(info["enabled"].toBool());
             layout->addWidget(autoUpdate);
             layout->addWidget(label("Updates come from thatboringcoder/2sync on GitHub.\n"
-                                    "Reopen 2sync to use a newly installed version."));
+                                    "Reopen Miralier to use a newly installed version."));
             auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close);
             auto *check=buttons->addButton("Check for updates",QDialogButtonBox::ActionRole);
             layout->addWidget(buttons);
@@ -398,7 +398,7 @@ class Window : public QWidget {
             auto checkNow=[this]{
                 run("update","",[this](QJsonValue result){
                     message->setText(result.toString());
-                    QMessageBox::information(this,"2sync updates",result.toString());
+                    QMessageBox::information(this,"Miralier updates",result.toString());
                 });
             };
             if (autoUpdate->isChecked()!=info["enabled"].toBool()) {
@@ -435,15 +435,24 @@ class Window : public QWidget {
     }
 public:
     Window(QStringList args) : pending(args) {
-        setWindowTitle("2sync");
-        setWindowIcon(icon("folder-sync"));
+        setWindowTitle("Miralier");
+        setWindowIcon(QIcon(":/miralier.png"));
         resize(1050,600);
         auto layout = new QVBoxLayout(this);
         layout->setContentsMargins(16,14,16,12);
         layout->setSpacing(12);
         auto top = new QHBoxLayout;
         layout->addLayout(top);
-        top->addWidget(label("2sync",6));
+        auto brand = new QLabel;
+        brand->setAccessibleName("Miralier");
+        QPixmap script(":/wordmark.png");
+        QPainter ink(&script);
+        ink.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        ink.fillRect(script.rect(),palette().color(QPalette::WindowText));
+        ink.end();
+        script.setDevicePixelRatio(4);
+        brand->setPixmap(script);
+        top->addWidget(brand);
         top->addSpacing(18);
         url = button("insert-link","Save link to Drive…",top,[this]{sendUrl();});
         upload = button("go-up","Upload file…",top,[this]{sendFile();});
@@ -554,7 +563,7 @@ public:
             e->ignore();
             return;
         }
-        if (job && stop->isVisible() && !confirm("Stop operation?", "Stop this operation and close 2sync?")) {
+        if (job && stop->isVisible() && !confirm("Stop operation?", "Stop this operation and close Miralier?")) {
             e->ignore();
             return;
         }
@@ -569,7 +578,7 @@ public:
 
 int main(int argc, char **argv) {
     QApplication app(argc,argv);
-    app.setApplicationName("2sync");
+    app.setApplicationName("Miralier");
     if (QIcon::themeName().isEmpty() || QIcon::themeName()=="hicolor")
         QIcon::setThemeName("breeze");
     app.setDesktopFileName("2sync");

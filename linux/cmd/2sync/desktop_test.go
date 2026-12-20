@@ -57,10 +57,14 @@ func TestInstall(t *testing.T) {
 	if err := install(home, src); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{".local/bin/2sync", ".local/share/applications/2sync.desktop", ".config/systemd/user/2sync.service", ".config/systemd/user/2sync-update.timer", ".config/systemd/user/2sync-update.service"} {
+	for _, p := range []string{".local/bin/2sync", ".local/share/icons/hicolor/scalable/apps/miralier.svg", ".config/systemd/user/2sync.service", ".config/systemd/user/2sync-update.timer", ".config/systemd/user/2sync-update.service"} {
 		if _, err := os.Stat(filepath.Join(home, p)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	launcher, err := os.ReadFile(filepath.Join(home, ".local/share/applications/2sync.desktop"))
+	if err != nil || !strings.Contains(string(launcher), "Name=Miralier\n") || !strings.Contains(string(launcher), "Icon=miralier\n") {
+		t.Fatalf("unexpected launcher: %s (%v)", launcher, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(home, "calls")); !strings.Contains(string(b), "--user enable --now 2sync.service 2sync-update.timer") {
 		t.Fatal(string(b))

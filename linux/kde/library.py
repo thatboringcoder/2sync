@@ -24,7 +24,7 @@ def overlaps(a, b):
 def prepare():
     for folder in (ROOT, OFFLINE, STATE):
         if folder.is_symlink():
-            raise ValueError("The 2sync library cannot be a symbolic link.")
+            raise ValueError("The Miralier library cannot be a symbolic link.")
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     cfg = json.loads((CONFIG/"config.json").read_text())
     if any(overlaps(f["local_path"], ROOT) for f in cfg.get("folders") or []):
@@ -111,7 +111,7 @@ def remember(meta):
 def from_path(path):
     p = Path(path)
     if p.is_symlink() or not p.is_file() or p.parent not in (ROOT, OFFLINE):
-        raise ValueError("Select a managed 2sync shortcut or offline copy.")
+        raise ValueError("Select a managed Miralier shortcut or offline copy.")
     if p.parent == ROOT and p.stat().st_size < 1024:
         meta = load(json.loads(p.read_text())["id"])
         if meta and paths(meta)[0] == p:
@@ -120,7 +120,7 @@ def from_path(path):
         for entry in library():
             if entry["local"] == str(p):
                 return entry["id"]
-    raise ValueError("Unrecognized 2sync item.")
+    raise ValueError("Unrecognized Miralier item.")
 
 
 def pin(client, fid, progress):

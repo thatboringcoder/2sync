@@ -34,7 +34,7 @@ def address():
     cfg = json.loads((drive.CONFIG/"config.json").read_text())
     addr = cfg.get("listen_addr") or "127.0.0.1:8384"
     if not re.fullmatch(r"(localhost|127\.0\.0\.1):\d{1,5}", addr):
-        raise ValueError("Use a local 2sync service address.")
+        raise ValueError("Use a local Miralier service address.")
     return addr
 
 
@@ -46,10 +46,10 @@ def daemon(path, data=None, method=None):
                      {"X-2sync-Request":"1","Content-Type":"application/json"})
         with conn.getresponse() as r:
             if not r.getheader("X-2sync"):
-                raise ValueError("This port does not belong to 2sync.")
+                raise ValueError("This port does not belong to Miralier.")
             reply = json.load(r)
             if not 200 <= r.status < 300:
-                raise ValueError(reply.get("error","2sync request failed."))
+                raise ValueError(reply.get("error","Miralier request failed."))
             return reply
     finally:
         conn.close()
@@ -93,7 +93,7 @@ def dispatch(req):
         if library.overlaps(path, library.ROOT):
             raise ValueError("Keep offline copies outside two-way sync.")
         if not daemon("status")["authenticated"]:
-            raise ValueError("Connect Google Drive in 2sync first.")
+            raise ValueError("Connect Google Drive in Miralier first.")
         return daemon("folders", {"local_path":str(path)})
     if op in ("pause", "resume", "unlink", "sync"):
         fid = drive.check_id(arg)
@@ -103,7 +103,7 @@ def dispatch(req):
             return daemon("folders/"+fid, method="DELETE")
         return daemon("folders/"+fid+"/toggle", {"enabled":op=="resume"})
     if not (drive.CONFIG/"token.json").is_file():
-        raise ValueError("Connect your Google account in 2sync first.")
+        raise ValueError("Connect your Google account in Miralier first.")
     client = drive.Drive()
     if op == "folder":
         return folders.upload(client, Path(arg), req.get("name")=="hidden", emit)
@@ -153,7 +153,7 @@ def main():
     except FileNotFoundError as exc:
         emit(error=f"Missing file or program: {exc.filename}")
     except ConnectionRefusedError:
-        emit(error="Cannot connect. Check the 2sync service and your network.")
+        emit(error="Cannot connect. Check the Miralier service and your network.")
     except (ValueError, OSError, http.client.HTTPException, KeyError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         emit(error=str(exc) or "Transfer failed. Check your connection and sign-in.")
 

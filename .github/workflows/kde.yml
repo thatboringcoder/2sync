@@ -1,4 +1,4 @@
-name: KDE desktop
+name: Linux desktop integration
 on:
   push:
     branches: [main]
@@ -33,5 +33,5 @@ jobs:
         run: |
           gh release create "kde-$GITHUB_RUN_NUMBER" 2sync-kde-linux-amd64.zip \
             --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Miralier for KDE · $GITHUB_RUN_NUMBER" \
+            --title "Miralier for Linux · Desktop integration · $GITHUB_RUN_NUMBER" \
             --notes "2sync is now Miralier. Your existing folder links stay in place. Native Qt 6 desktop and Dolphin actions for Linux x86-64. Install the Miralier Linux service first, extract the ZIP and run python3 -B install.py. Daily updates are enabled on first installation."

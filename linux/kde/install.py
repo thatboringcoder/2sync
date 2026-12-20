@@ -49,7 +49,7 @@ Exec={quoted} {cmd}
 entries = {
     units/"2sync-kde-update.service": f"""[Unit]
 {marker}
-Description=Update Miralier for KDE
+Description=Update Miralier desktop integration
 
 [Service]
 Type=oneshot
@@ -59,7 +59,7 @@ UMask=0077
 """,
     units/update.TIMER: f"""[Unit]
 {marker}
-Description=Check for Miralier KDE releases daily
+Description=Check for Miralier desktop integration updates daily
 
 [Timer]
 OnCalendar=daily

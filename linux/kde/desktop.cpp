@@ -383,7 +383,7 @@ class Window : public QWidget {
             QDialog dialog(this);
             dialog.setWindowTitle("Miralier updates");
             auto *layout=new QVBoxLayout(&dialog);
-            layout->addWidget(label(QString("Miralier for KDE · Build %1").arg(info["build"].toInt()),2));
+            layout->addWidget(label(QString("Miralier for Linux · Desktop integration · Build %1").arg(info["build"].toInt()),2));
             auto *autoUpdate=new QCheckBox("Automatically install KDE updates daily");
             autoUpdate->setChecked(info["enabled"].toBool());
             layout->addWidget(autoUpdate);

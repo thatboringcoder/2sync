@@ -3,7 +3,7 @@
 <h1 align="center">Folder sync for Linux and Android</h1>
 <p align="center">Keep selected folders in step through your own Google Drive.</p>
 
-<p align="center"><a href="https://github.com/thatboringcoder/2sync/releases">Downloads</a> · <a href="docs/google-cloud-setup.md">Google sign-in</a> · <a href="#questions">FAQ</a> · <a href="linux/kde/README.md">KDE guide</a></p>
+<p align="center"><a href="https://github.com/thatboringcoder/2sync/releases">Downloads</a> · <a href="docs/google-cloud-setup.md">Google sign-in</a> · <a href="#questions">FAQ</a> · <a href="linux/kde/README.md">Linux desktop integration</a></p>
 
 Write a note at your desk, add a line on your phone, and find the edit in the same folder when you get back. Miralier works with the folders you already use. Files travel directly between each device and Google Drive.
 
@@ -40,7 +40,7 @@ The old signing key was lost. Finish pending syncs, back up local files separate
 | Keep files up to date on both devices | Link the same Drive folder on each device. |
 | Save phone storage | Link only the folders you need. Keep large collections in separate top-level folders. |
 | Stop syncing temporarily | Open the folder menu and choose **Pause**. Choose **Resume** when ready. |
-| Copy a directory once | In [KDE](linux/kde/README.md), choose **Upload folder**. The copy goes to `My Drive/2sync Downloads`. |
+| Copy a directory once | In [Dolphin](linux/kde/README.md), choose **Upload folder**. The copy goes to `My Drive/2sync Downloads`. |
 | Read a Drive file offline in Dolphin | Choose **Make available offline** on a shortcut. The copy is a read-only snapshot. |
 
 ## Questions
@@ -84,7 +84,7 @@ Linux uses the linked folders in place. Leave enough space for a temporary copy 
 <details>
 <summary><strong>Can I turn off automatic updates?</strong></summary>
 
-Linux checks GitHub Releases daily. Disable `2sync-update.timer` in the systemd user service manager to opt out. The separate `2sync.service` runs folder sync at login. KDE has an independent **Updates** panel. On Android, use **Settings** to check for updates and confirm installation.
+Linux checks GitHub Releases daily. Disable `2sync-update.timer` in the systemd user service manager to opt out. The separate `2sync.service` runs folder sync at login. The desktop integration has an independent **Updates** panel. On Android, use **Settings** to check for updates and confirm installation.
 </details>
 
 ---

@@ -1,4 +1,4 @@
-"""Update the installed native desktop from numbered Miralier KDE releases."""
+"""Update the installed native desktop from numbered Miralier desktop integration releases."""
 import fcntl
 import hashlib
 import io
@@ -126,7 +126,7 @@ def check():
         current=build(BASE/"current")
         release=select(releases(), current)
         if not release:
-            return f"KDE build {current} is up to date." if current else "No numbered KDE release available yet."
+            return f"Desktop integration build {current} is up to date." if current else "No numbered desktop integration release available yet."
         version, url, digest = release
         with tempfile.TemporaryDirectory(dir=BASE) as tmp:
             folder = Path(tmp)
@@ -135,7 +135,7 @@ def check():
                            check=True, stdout=subprocess.DEVNULL)
             if build(BASE/"current")!=version:
                 raise ValueError("New build did not activate.")
-        return f"Installed KDE build {version}. Reopen Miralier to use it."
+        return f"Installed Desktop integration build {version}. Reopen Miralier to use it."
 
 
 if __name__=="__main__":

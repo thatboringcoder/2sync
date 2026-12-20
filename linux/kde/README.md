@@ -1,4 +1,4 @@
-# Miralier for KDE Plasma 6
+# Miralier for Linux · Desktop integration
 
 A native Qt 6 window and Dolphin actions for the existing Miralier Linux service.
 The web dashboard remains available through the original binary. The application
